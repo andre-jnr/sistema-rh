@@ -30,6 +30,7 @@ Na primeira execução o banco é criado com as 5 filiais (Parque Dez, Ponta Neg
 | --- | --- |
 | `dados/rh.db` | Banco de dados |
 | `dados/anexos/` | Documentos anexados (PDF, imagens…) |
+| `dados/fotos/` | Fotos de perfil dos funcionários |
 | `dados/backups/` | Cópia diária do banco, feita ao iniciar (mantém 30 dias) |
 
 Para levar o sistema para outro computador com o que já foi cadastrado, copie a pasta `dados/` junto.
@@ -49,6 +50,12 @@ Para levar o sistema para outro computador com o que já foi cadastrado, copie a
 - **Desligamento**: tipo, aviso prévio (calcula o proporcional da Lei 12.506), motivo, se recomenda a recontratação, entrevista de saída. Dá para corrigir depois, cancelar ou registrar uma readmissão.
 - **Linha do tempo**: admissão, transferências, promoções, afastamentos, advertências, atestados e o restante, filtráveis por tipo.
 
+**Foto de perfil**: clique (ou arraste uma imagem) na foto do cabeçalho da ficha. Dá para ajustar o enquadramento num recorte circular com zoom, e, onde o navegador permitir, tirar a foto pela câmera. A câmera só funciona em `localhost` ou HTTPS: acessando pela rede (`http://SERVIDOR:3016`), use a opção de arquivo. A foto aparece na lista, nas buscas e nas listas suspensas.
+
+**Atestados** (menu lateral, atalho `G A`), ligado à ficha do funcionário: o atestado lançado aqui aparece na ficha e vice-versa, porque é o mesmo formulário e o mesmo registro.
+- **Lançamentos**: todos os atestados com filtros de período, departamento, tipo e busca (funcionário, CID, médico), mostrando quem está sem o documento anexado. Ao lançar, o sistema mostra o histórico recente da pessoa, avisa se o período coincide com outro atestado e, acima de 15 dias, oferece registrar o afastamento pelo INSS já preenchido.
+- **Dashboard**: KPIs com comparação ao período anterior (atestados, dias perdidos, índice de absenteísmo, pessoas com atestado, média de dias, pendências de documento). Gráficos de evolução mensal, duração, dia da semana, dias perdidos por pessoa (departamento e filial), causas pelo capítulo do CID, CIDs mais frequentes e um ranking pelo **Fator de Bradford** (S² × D), que destaca ausências curtas e frequentes. Um quadro "O que chama atenção" resume os pontos para decisão. Todos os gráficos têm dica ao passar o mouse e versão em tabela; clicar num departamento ou tipo filtra o dashboard.
+
 **Departamentos e cargos** valem para todas as filiais. Ao digitar o nome, o sistema avisa se já existe um igual ou parecido (ignora acentos, plural e erros de digitação). O departamento pode ter **um responsável para todas as filiais** ou **um por filial**.
 
 **Painel**: ativos, afastados, desligados no ano, admissões do mês, folha nominal, pessoas por departamento e por filial, aniversariantes, afastados e últimas movimentações, além de alertas de fim de experiência, retornos, EPIs e documentos vencendo.
@@ -61,7 +68,7 @@ Para levar o sistema para outro computador com o que já foi cadastrado, copie a
 | `N` | Novo (funcionário, cargo, departamento ou registro da aba aberta) |
 | `/` | Focar a busca da página |
 | `F` | Trocar a filial |
-| `G` + `P/F/D/C/L` | Ir para Painel, Funcionários, Departamentos, Cargos, Filiais |
+| `G` + `P/F/A/D/C/L` | Ir para Painel, Funcionários, Atestados, Departamentos, Cargos, Filiais |
 | `Ctrl S` | Salvar |
 | `Alt 1…0`, `[` `]` | Trocar de aba na ficha |
 | `T`, `P`, `A` | Na ficha: transferir, promover, afastar/retornar |

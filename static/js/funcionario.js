@@ -50,6 +50,7 @@ const Ficha = {
   async render(v, id, aba) {
     this.v = v;
     this.id = id;
+    this.fotoPendente = null; this.fotoPendenteUrl = null;
     this.f = id ? await api.get(`/api/funcionarios/${id}`) : { status: 'ativo', filial_id: App.filial ? Number(App.filial) : null, nacionalidade: 'Brasileira', data_admissao: Ref.hoje, tipo_contrato: 'Experiência (45+45 dias)', jornada: '44h semanais — 6x1' };
     if (id) lembrarRecente(id);
     this.aba = ABAS.some(a => a.id === aba) && (id || ABAS_FORM.includes(aba)) ? aba : 'pessoais';
@@ -101,8 +102,11 @@ const Ficha = {
       acoes += `<button class="btn btn-icone" data-a="menu" title="Mais ações">${ic('mais3')}</button>`;
     }
     const idade = fmt.idade(f.data_nascimento);
+    const fotoHtml = this.fotoPendenteUrl
+      ? `<span class="avatar g com-foto"><img src="${this.fotoPendenteUrl}" alt=""></span>` : avatar(nome, 'g', f.foto);
     cab.innerHTML = `
-      ${avatar(nome, 'g')}
+      <button type="button" class="avatar-editar" id="foto-btn" title="${f.foto || this.fotoPendente ? 'Trocar foto' : 'Adicionar foto'} (ou arraste uma imagem aqui)">
+        ${fotoHtml}<span class="avatar-cam">${ic('camera')}</span></button>
       <div class="info">
         <h1>${esc(nome)} ${novo ? '<span class="chip acento">novo cadastro</span>' : chipStatus(f.status)}</h1>
         <div class="meta">
@@ -117,7 +121,55 @@ const Ficha = {
       </div>
       <div class="acoes">${acoes}</div>`;
     $$('[data-a]', cab).forEach(b => b.onclick = () => this.acao(b.dataset.a, b));
+    const fb = $('#foto-btn', cab);
+    fb.onclick = () => Foto.editar({
+      ancora: fb, temFoto: !!(f.foto || this.fotoPendente),
+      aoEscolher: blob => this.definirFoto(blob),
+      aoRemover: () => this.removerFoto(),
+    });
+    fb.addEventListener('dragover', e => { e.preventDefault(); fb.classList.add('sobre'); });
+    fb.addEventListener('dragleave', () => fb.classList.remove('sobre'));
+    fb.addEventListener('drop', e => {
+      e.preventDefault(); fb.classList.remove('sobre');
+      const arq = e.dataTransfer.files[0];
+      if (arq) Foto.recortar(arq).then(b => b && this.definirFoto(b));
+    });
     this.renderAbas();
+  },
+
+  async definirFoto(blob) {
+    if (!this.id) {
+      if (this.fotoPendenteUrl) URL.revokeObjectURL(this.fotoPendenteUrl);
+      this.fotoPendente = blob;
+      this.fotoPendenteUrl = URL.createObjectURL(blob);
+      this.renderCab();
+      toast('Foto pronta — será salva junto com o cadastro');
+      return;
+    }
+    try {
+      const r = await Foto.enviar(this.id, blob);
+      this.f.foto = r.foto;
+      await Ref.carregar();
+      this.renderCab();
+      toast('Foto atualizada');
+    } catch (e) { falha(e); }
+  },
+
+  async removerFoto() {
+    if (!this.id) { this.fotoPendente = null; this.fotoPendenteUrl = null; this.renderCab(); return; }
+    if (!await confirmar('Remover a foto de perfil?', { ok: 'Remover', perigo: true })) return;
+    await api.del(`/api/funcionarios/${this.id}/foto`).catch(falha);
+    this.f.foto = null;
+    await Ref.carregar();
+    this.renderCab();
+    toast('Foto removida');
+  },
+
+  async posSub(msg) {
+    this.f.contagem = (await api.get(`/api/funcionarios/${this.id}`)).contagem;
+    this.renderAbas();
+    this.renderPainel($('#painel-aba', this.v));
+    if (msg) toast(msg);
   },
 
   renderAbas() {
@@ -355,6 +407,7 @@ const Ficha = {
         toast('Alterações salvas');
       } else {
         const r = await api.post('/api/funcionarios', d);
+        if (this.fotoPendente) await Foto.enviar(r.id, this.fotoPendente).catch(() => toast('Cadastro salvo, mas a foto não foi enviada', 'erro'));
         this.snapshot = this.valores();
         this.forms = null;
         await Ref.carregar();
@@ -498,6 +551,7 @@ const Ficha = {
   },
 
   abrirSub(cfg, reg, inicial) {
+    if (cfg.abrir) return cfg.abrir(this, reg, inicial);
     const form = montarForm(cfg.campos(this), reg || inicial || {});
     const depois = async msg => {
       this.f.contagem = (await api.get(`/api/funcionarios/${this.id}`)).contagem;
@@ -678,6 +732,8 @@ const SUBCFG = {
 
   atestados: {
     api: 'atestados', titulo: 'Atestados médicos', singular: 'atestado', icone: 'saude', categoriaAnexo: 'Atestado',
+    abrir: (ficha, reg) => Atestados.abrir({ reg, funcionarioId: ficha.id, aoSalvar: msg => ficha.posSub(msg), naFicha: true }),
+    extraTopo: () => `<a class="btn btn-fantasma" href="#/atestados">${ic('grafico')}Dashboard</a>`,
     vazio: 'Nenhum atestado registrado', vazioDica: 'Lance atestados com período, CID e o arquivo digitalizado.',
     campos: () => [
       { n: 'data_inicio', l: 'Início', t: 'data', w: 4, req: true, padrao: Ref.hoje },

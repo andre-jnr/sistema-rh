@@ -42,6 +42,7 @@ PORT = int(os.environ.get("PORT", "3016"))
 DADOS = os.environ.get("DADOS_DIR", os.path.join(BASE, "dados"))
 DB_PATH = os.path.join(DADOS, "rh.db")
 ANEXOS = os.path.join(DADOS, "anexos")
+FOTOS = os.path.join(DADOS, "fotos")
 BACKUPS = os.path.join(DADOS, "backups")
 BACKUP_DIAS = int(os.environ.get("BACKUP_DIAS", "30"))
 EXEMPLOS = os.environ.get("DADOS_EXEMPLO", "1") != "0"
@@ -130,6 +131,7 @@ CREATE TABLE IF NOT EXISTS funcionarios (
     deslig_data TEXT, deslig_tipo TEXT, deslig_aviso TEXT, deslig_motivo TEXT,
     deslig_recontratar TEXT, deslig_obs TEXT,
     observacoes TEXT,
+    foto TEXT,
     criado_em TEXT DEFAULT (datetime('now','localtime')),
     atualizado_em TEXT DEFAULT (datetime('now','localtime'))
 );
@@ -477,7 +479,7 @@ def listar_funcionarios():
     return linhas("""
         SELECT f.id, f.matricula, f.nome, f.cpf, f.status, f.filial_id, f.cargo_id, f.departamento_id,
                f.gestor_id, f.data_admissao, f.data_nascimento, f.tipo_contrato, f.salario, f.celular, f.email,
-               f.afast_motivo, f.afast_inicio, f.afast_retorno, f.deslig_data, f.genero,
+               f.afast_motivo, f.afast_inicio, f.afast_retorno, f.deslig_data, f.genero, f.foto,
                c.nome AS cargo_nome, d.nome AS departamento_nome, d.cor AS departamento_cor,
                fi.nome AS filial_nome, gg.nome AS gestor_nome
           FROM funcionarios f
@@ -571,6 +573,7 @@ def func_salvar(id_):
 
 @app.delete("/api/funcionarios/<int:id_>")
 def func_excluir(id_):
+    remover_foto(id_)
     for t in list(SUBS) + ["historico"]:
         db().execute(f"DELETE FROM {t} WHERE funcionario_id=?", (id_,))
     for doc in linhas("SELECT arquivo FROM documentos WHERE funcionario_id=?", (id_,)):
@@ -846,6 +849,67 @@ def doc_excluir(did):
     return jsonify({"ok": True})
 
 
+# ---------------------------------------------------------------- foto de perfil
+TIPOS_FOTO = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+def remover_foto(id_):
+    r = linha("SELECT foto FROM funcionarios WHERE id=?", (id_,))
+    if r and r["foto"]:
+        try:
+            os.remove(os.path.join(FOTOS, r["foto"]))
+        except OSError:
+            pass
+
+
+@app.post("/api/funcionarios/<int:id_>/foto")
+def foto_enviar(id_):
+    func_ou_404(id_)
+    arq = request.files.get("foto")
+    if not arq or arq.mimetype not in TIPOS_FOTO:
+        return erro("Envie uma imagem JPG, PNG ou WEBP.")
+    os.makedirs(FOTOS, exist_ok=True)
+    nome = f"{id_}-{uuid.uuid4().hex[:10]}{TIPOS_FOTO[arq.mimetype]}"
+    arq.save(os.path.join(FOTOS, nome))
+    remover_foto(id_)
+    db().execute("UPDATE funcionarios SET foto=? WHERE id=?", (nome, id_))
+    db().commit()
+    return jsonify({"foto": nome})
+
+
+@app.delete("/api/funcionarios/<int:id_>/foto")
+def foto_excluir(id_):
+    remover_foto(id_)
+    db().execute("UPDATE funcionarios SET foto=NULL WHERE id=?", (id_,))
+    db().commit()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/fotos/<nome>")
+def foto_arquivo(nome):
+    # o nome muda a cada troca de foto, então pode ficar em cache por muito tempo
+    resp = send_from_directory(FOTOS, os.path.basename(nome), max_age=31536000)
+    return resp
+
+
+# ---------------------------------------------------------------- atestados (visão geral)
+@app.get("/api/atestados")
+def atestados_todos():
+    """Todos os atestados com os dados do funcionário, para a tela de atestados e o dashboard."""
+    return jsonify(linhas("""
+        SELECT a.*, f.nome, f.matricula, f.foto, f.status, f.genero, f.data_nascimento,
+               f.filial_id, f.departamento_id, f.cargo_id,
+               fi.nome AS filial_nome, d.nome AS departamento_nome, d.cor AS departamento_cor, c.nome AS cargo_nome,
+               doc.nome_original AS documento_nome, doc.mime AS documento_mime
+          FROM atestados a
+          JOIN funcionarios f ON f.id=a.funcionario_id
+          LEFT JOIN filiais fi ON fi.id=f.filial_id
+          LEFT JOIN departamentos d ON d.id=f.departamento_id
+          LEFT JOIN cargos c ON c.id=f.cargo_id
+          LEFT JOIN documentos doc ON doc.id=a.documento_id
+         ORDER BY a.data_inicio DESC, a.id DESC"""))
+
+
 # ---------------------------------------------------------------- linha do tempo
 @app.get("/api/funcionarios/<int:id_>/linha-do-tempo")
 def linha_do_tempo(id_):
@@ -946,9 +1010,14 @@ def fazer_backup():
 def iniciar_banco():
     os.makedirs(DADOS, exist_ok=True)
     os.makedirs(ANEXOS, exist_ok=True)
+    os.makedirs(FOTOS, exist_ok=True)
     novo = not os.path.exists(DB_PATH)
     con = conectar()
     con.executescript(SCHEMA)
+    # migrações simples para bancos criados por versões anteriores
+    colunas = {r[1] for r in con.execute("PRAGMA table_info(funcionarios)")}
+    if "foto" not in colunas:
+        con.execute("ALTER TABLE funcionarios ADD COLUMN foto TEXT")
     con.commit()
     con.close()
     if novo:

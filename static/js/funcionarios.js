@@ -95,7 +95,7 @@ const Lista = {
         ${mostrarFilial ? th('filial_nome', 'Filial') : ''}${th('data_admissao', 'Admissão')}${th('status', 'Status')}<th></th></tr></thead>
         <tbody>${lista.map((x, i) => `
           <tr data-i="${i}" class="${i === this.foco ? 'foco' : ''} ${x.status === 'desligado' ? 'apagado' : ''}">
-            <td><div class="pessoa">${avatar(x.nome)}<div><b>${esc(x.nome)}</b><small>${esc(x.matricula)}${x.cpf ? ' · ' + esc(x.cpf) : ''}</small></div></div></td>
+            <td><div class="pessoa">${avatar(x.nome, '', x.foto)}<div><b>${esc(x.nome)}</b><small>${esc(x.matricula)}${x.cpf ? ' · ' + esc(x.cpf) : ''}</small></div></div></td>
             <td>${esc(x.cargo_nome || '—')}</td>
             <td>${x.departamento_nome ? `<span class="tag-dep"><span class="dot" style="background:${x.departamento_cor}"></span>${esc(x.departamento_nome)}</span>` : '<span class="mudo">—</span>'}</td>
             ${mostrarFilial ? `<td>${esc(x.filial_nome || '—')}</td>` : ''}
@@ -264,7 +264,7 @@ const Acoes = {
     });
   },
 
-  afastar(f, cb) {
+  afastar(f, cb, preset = {}) {
     const form = montarForm([
       { n: 'motivo', l: 'Motivo', t: 'combo', w: 12, req: true, livre: true, opcoes: MOTIVOS_AFAST,
         aoMudar: (v, fm) => {
@@ -277,7 +277,7 @@ const Acoes = {
         validar: (v, vals) => v && vals.inicio && v < vals.inicio ? 'Retorno antes do início' : null,
         dicaFn: v => v.retorno && v.inicio ? `${Math.round((new Date(v.retorno) - new Date(v.inicio)) / 864e5)} dias de afastamento` : 'Opcional' },
       { n: 'observacoes', l: 'Observações', t: 'area', w: 12 },
-    ]);
+    ], preset);
     modal({
       titulo: 'Afastar funcionário', sub: esc(f.nome), corpo: form.el,
       botoes: [{ texto: 'Cancelar', classe: 'btn-fantasma' }, {

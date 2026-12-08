@@ -160,7 +160,7 @@ class Combo {
       if (o.grupo && o.grupo !== grupo && !partes.length) { grupo = o.grupo; html.push(`<div class="combo-grupo">${esc(grupo)}</div>`); }
       const sel = String(o.valor) === String(this.valor);
       html.push(`<div class="combo-op ${sel ? 'sel' : ''} ${o.desab ? 'desab' : ''}" data-v="${esc(o.valor)}" role="option">
-        ${o.avatar ? avatar(o.avatar).replace('class="avatar', 'style="width:26px;height:26px;font-size:10.5px" class="avatar') : ''}
+        ${o.avatar ? avatar(o.avatar, '', o.foto).replace('class="avatar', 'style="width:26px;height:26px;font-size:10.5px" class="avatar') : ''}
         ${o.cor ? `<span class="dot" style="background:${o.cor}"></span>` : ''}
         <span class="txt"><b>${this.destacar(o.rotulo, partes[0])}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>
         ${ic('check', 'check')}</div>`);

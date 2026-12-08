@@ -43,7 +43,7 @@ const Op = {
     const pref = filial ? Number(filial) : null;
     lista.sort((a, b) => ((b.filial_id === pref) - (a.filial_id === pref)) || (a.filial_nome || '').localeCompare(b.filial_nome || '') || a.nome.localeCompare(b.nome));
     return lista.map(f => ({
-      valor: f.id, rotulo: f.nome, avatar: f.nome, grupo: f.filial_nome || 'Sem filial',
+      valor: f.id, rotulo: f.nome, avatar: f.nome, foto: f.foto, grupo: f.filial_nome || 'Sem filial',
       sub: [f.matricula, f.cargo_nome, f.status !== 'ativo' ? STATUS_ROT[f.status] : ''].filter(Boolean).join(' · '),
       busca: `${f.matricula} ${digitos(f.cpf)} ${f.filial_nome || ''}`,
     }));
@@ -118,6 +118,8 @@ const App = {
       else if (h === '#/funcionarios') await Lista.render(v);
       else if (h === '#/funcionarios/novo') await Ficha.render(v, null);
       else if ((m = h.match(/^#\/funcionarios\/(\d+)(?:\/([\w-]+))?$/))) await Ficha.render(v, Number(m[1]), m[2]);
+      else if (h === '#/atestados') await Atestados.render(v, 'dashboard');
+      else if (h === '#/atestados/lancamentos') await Atestados.render(v, 'lancamentos');
       else if (h === '#/departamentos') await Estrutura.departamentos(v);
       else if (h === '#/cargos') await Estrutura.cargos(v);
       else if (h === '#/filiais') await Estrutura.filiais(v);
@@ -161,7 +163,7 @@ const App = {
     if (ctrl || e.altKey) return;
     if (this._g && Date.now() - this._g < 1200) {
       this._g = 0;
-      const ir = { p: '#/painel', f: '#/funcionarios', d: '#/departamentos', c: '#/cargos', l: '#/filiais' }[k];
+      const ir = { p: '#/painel', f: '#/funcionarios', a: '#/atestados', d: '#/departamentos', c: '#/cargos', l: '#/filiais' }[k];
       if (ir) { e.preventDefault(); location.hash = ir; }
       return;
     }
@@ -200,7 +202,7 @@ const Paleta = {
       lista.innerHTML = itens.length ? itens.map((it, i) => {
         const g = it.grupo !== grupo ? `<div class="combo-grupo">${esc(grupo = it.grupo)}</div>` : '';
         return `${g}<div class="paleta-item ${i === foco ? 'foco' : ''}" data-i="${i}">
-          ${it.avatar ? avatar(it.avatar) : `<span class="ico">${ic(it.icone || 'dir')}</span>`}
+          ${it.avatar ? avatar(it.avatar, '', it.foto) : `<span class="ico">${ic(it.icone || 'dir')}</span>`}
           <span class="txt"><b>${esc(it.titulo)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>
           ${it.kbd ? `<kbd>${it.kbd}</kbd>` : ''}${it.status ? chipStatus(it.status) : ''}</div>`;
       }).join('') : `<div class="combo-vazio">Nada encontrado</div>`;
@@ -228,6 +230,8 @@ const Paleta = {
     const acoes = [
       ...(App.vista?.acoes?.() || []),
       { titulo: 'Novo funcionário', icone: 'mais', kbd: 'N', acao: () => { location.hash = '#/funcionarios/novo'; } },
+      { titulo: 'Lançar atestado', icone: 'saude', acao: () => Atestados.abrir({ aoSalvar: () => App.vista?.recarregar?.() }) },
+      { titulo: 'Dashboard de atestados', icone: 'grafico', kbd: 'G A', acao: () => { location.hash = '#/atestados'; } },
       { titulo: 'Novo departamento', icone: 'dep', acao: () => Estrutura.abrirDep() },
       { titulo: 'Novo cargo', icone: 'cargo', acao: () => Estrutura.abrirCargo() },
       { titulo: 'Nova filial', icone: 'filial', acao: () => Estrutura.abrirFilial() },
@@ -241,13 +245,13 @@ const Paleta = {
     ];
     if (!partes.length) {
       const recentes = (JSON.parse(localStorage.getItem('rh.recentes') || '[]')).map(id => Ref.func(id)).filter(Boolean).slice(0, 5);
-      recentes.forEach(f => out.push({ grupo: 'Abertos recentemente', titulo: f.nome, sub: `${f.matricula} · ${f.cargo_nome || 'sem cargo'} · ${f.filial_nome || ''}`, avatar: f.nome, status: f.status, acao: () => { location.hash = `#/funcionarios/${f.id}`; } }));
+      recentes.forEach(f => out.push({ grupo: 'Abertos recentemente', titulo: f.nome, sub: `${f.matricula} · ${f.cargo_nome || 'sem cargo'} · ${f.filial_nome || ''}`, avatar: f.nome, foto: f.foto, status: f.status, acao: () => { location.hash = `#/funcionarios/${f.id}`; } }));
       acoes.forEach(a => out.push({ grupo: 'Ações', ...a }));
       return out;
     }
     const funcs = Ref.funcs.filter(f => casa(`${f.nome} ${f.matricula} ${f.cargo_nome || ''} ${f.filial_nome || ''}`) || (d.length >= 3 && (digitos(f.cpf).includes(d) || f.matricula.includes(d))));
     funcs.sort((a, b) => (a.status === 'desligado') - (b.status === 'desligado') || (norm(b.nome).startsWith(t) - norm(a.nome).startsWith(t)));
-    funcs.slice(0, 8).forEach(f => out.push({ grupo: 'Funcionários', titulo: f.nome, sub: `${f.matricula} · ${f.cargo_nome || 'sem cargo'} · ${f.filial_nome || ''}`, avatar: f.nome, status: f.status, acao: () => { location.hash = `#/funcionarios/${f.id}`; } }));
+    funcs.slice(0, 8).forEach(f => out.push({ grupo: 'Funcionários', titulo: f.nome, sub: `${f.matricula} · ${f.cargo_nome || 'sem cargo'} · ${f.filial_nome || ''}`, avatar: f.nome, foto: f.foto, status: f.status, acao: () => { location.hash = `#/funcionarios/${f.id}`; } }));
     acoes.filter(a => casa(a.titulo)).forEach(a => out.push({ grupo: 'Ações', ...a }));
     Ref.filiais.filter(f => casa(`${f.nome} ${f.sigla || ''}`)).slice(0, 4).forEach(f => out.push({ grupo: 'Filiais', titulo: `Filtrar pela filial ${f.nome}`, sub: `${f.headcount} pessoas`, icone: 'filial', acao: () => App.mudarFilial(f.id) }));
     Ref.deps.filter(x => casa(`${x.nome} ${x.sigla || ''}`)).slice(0, 4).forEach(x => out.push({ grupo: 'Departamentos', titulo: x.nome, sub: `${x.sigla || ''} · ver funcionários`, icone: 'dep', acao: () => Lista.abrirCom({ dep: x.id }) }));
@@ -275,7 +279,7 @@ function mostrarAtalhos() {
       <h4>Navegação</h4>
       ${l('Painel', 'G', 'P')}${l('Funcionários', 'G', 'F')}
       ${l('Departamentos', 'G', 'D')}${l('Cargos', 'G', 'C')}
-      ${l('Filiais', 'G', 'L')}<div></div>
+      ${l('Filiais', 'G', 'L')}${l('Atestados', 'G', 'A')}
       <h4>Listas</h4>
       ${l('Mover seleção', '↑', '↓')}${l('Abrir item', 'Enter')}
       ${l('Status: todos / ativos / afastados / desligados', '1', '–', '4')}${l('Exportar CSV', 'E')}

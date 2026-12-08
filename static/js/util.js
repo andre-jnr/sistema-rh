@@ -62,6 +62,10 @@ const ICONES = {
   dinheiro: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
   copiar: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   planilha: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M10 9H8"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  grafico: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>',
+  lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  imagem: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 };
 function ic(nome, cls = '') { return `<svg class="ic ${cls}" viewBox="0 0 24 24">${ICONES[nome] || ''}</svg>`; }
@@ -101,7 +105,13 @@ const fmt = {
 const CORES_AVATAR = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316', '#64748b'];
 function iniciais(nome) { const p = String(nome || '?').trim().split(/\s+/); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
 function corDe(txt) { let h = 0; for (const c of String(txt)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return CORES_AVATAR[h % CORES_AVATAR.length]; }
-function avatar(nome, cls = '') { return `<span class="avatar ${cls}" style="background:${corDe(nome)}">${esc(iniciais(nome))}</span>`; }
+const urlFoto = foto => foto ? `/api/fotos/${encodeURIComponent(foto)}` : null;
+function avatar(nome, cls = '', foto = null) {
+  if (foto) return `<span class="avatar ${cls} com-foto"><img src="${urlFoto(foto)}" alt="" loading="lazy"></span>`;
+  return `<span class="avatar ${cls}" style="background:${corDe(nome)}">${esc(iniciais(nome))}</span>`;
+}
+/* avatar a partir do id, usando a foto que estiver no cadastro */
+function avatarDe(id, nome, cls = '') { return avatar(nome, cls, Ref.func(id)?.foto); }
 const STATUS_ROT = { ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado', desativado: 'Desativado' };
 function chipStatus(s) { return `<span class="chip ponto ${s}">${STATUS_ROT[s] || s}</span>`; }
 

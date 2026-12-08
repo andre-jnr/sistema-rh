@@ -74,7 +74,7 @@ const Painel = {
           <div class="cartao-corpo" style="padding-top:4px;padding-bottom:4px"><div class="lista-mini">
             ${p.aniversariantes.length ? p.aniversariantes.map(f => {
               const hoje = f.data_nascimento.slice(5) === Ref.hoje.slice(5);
-              return `<a href="#/funcionarios/${f.id}">${avatar(f.nome)}<span class="txt"><b>${esc(f.nome)}</b><small>${esc(f.filial_nome || '')}</small></span>
+              return `<a href="#/funcionarios/${f.id}">${avatarDe(f.id, f.nome)}<span class="txt"><b>${esc(f.nome)}</b><small>${esc(f.filial_nome || '')}</small></span>
                 <span class="chip ${hoje ? 'acento' : ''}">${hoje ? `${ic('bolo')} hoje` : fmt.dataCurta(f.data_nascimento)}</span></a>`;
             }).join('') : '<div class="mudo" style="padding:12px 0">Ninguém faz aniversário este mês.</div>'}
           </div></div>
@@ -82,7 +82,7 @@ const Painel = {
         <div class="cartao">
           <div class="cartao-cab"><h3>Afastados</h3><span class="chip afastado">${p.afastados.length}</span></div>
           <div class="cartao-corpo" style="padding-top:4px;padding-bottom:4px"><div class="lista-mini">
-            ${p.afastados.length ? p.afastados.map(f => `<a href="#/funcionarios/${f.id}">${avatar(f.nome)}<span class="txt"><b>${esc(f.nome)}</b><small>${esc(f.afast_motivo || '')}</small></span>
+            ${p.afastados.length ? p.afastados.map(f => `<a href="#/funcionarios/${f.id}">${avatarDe(f.id, f.nome)}<span class="txt"><b>${esc(f.nome)}</b><small>${esc(f.afast_motivo || '')}</small></span>
               <small class="mudo nowrap">${f.afast_retorno ? 'volta ' + fmt.data(f.afast_retorno) : 'sem previsão'}</small></a>`).join('')
               : '<div class="mudo" style="padding:12px 0">Nenhum funcionário afastado.</div>'}
           </div></div>
@@ -97,9 +97,9 @@ const Painel = {
           </div></div>
         </div>
         <div class="cartao">
-          <div class="cartao-cab"><h3>Atestados (30 dias)</h3><span class="chip info">${p.atestados.length}</span></div>
+          <div class="cartao-cab"><h3>Atestados (30 dias)</h3><a class="pequeno" href="#/atestados">Dashboard</a><span class="chip info">${p.atestados.length}</span></div>
           <div class="cartao-corpo" style="padding-top:4px;padding-bottom:4px"><div class="lista-mini">
-            ${p.atestados.length ? p.atestados.map(a => `<a href="#/funcionarios/${a.id}/atestados">${avatar(a.nome)}<span class="txt"><b>${esc(a.nome)}</b><small>${esc(a.tipo || '')} · ${a.dias || '?'} dia(s)</small></span>
+            ${p.atestados.length ? p.atestados.map(a => `<a href="#/funcionarios/${a.id}/atestados">${avatarDe(a.id, a.nome)}<span class="txt"><b>${esc(a.nome)}</b><small>${esc(a.tipo || '')} · ${a.dias || '?'} dia(s)</small></span>
               <small class="mudo">${fmt.data(a.data_inicio)}</small></a>`).join('') : '<div class="mudo" style="padding:12px 0">Nenhum atestado no período.</div>'}
           </div></div>
         </div>

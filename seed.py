@@ -74,6 +74,44 @@ def gerar_cpf(rnd):
     return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
 
 
+# (CID, tipo, faixa de dias, peso) — perfil típico de varejo
+CIDS = [
+    ("J11", "Doença", (1, 3), 14), ("J06", "Doença", (1, 3), 10), ("A09", "Doença", (1, 2), 9), ("R51", "Doença", (1, 1), 7),
+    ("K29", "Doença", (1, 2), 4), ("M54", "Doença", (2, 7), 9), ("M75", "Doença", (3, 10), 3), ("M65", "Doença", (2, 5), 2),
+    ("F41", "Doença", (3, 15), 4), ("F32", "Doença", (7, 30), 2), ("S61", "Acidente de trabalho", (3, 12), 3),
+    ("S93", "Acidente fora do trabalho", (5, 20), 2), ("H10", "Doença", (1, 3), 3), ("N39", "Doença", (1, 3), 3),
+    ("Z00", "Consulta / exame (horas)", (1, 1), 6), ("K08", "Odontológico", (1, 2), 5), ("O26", "Gestação / pré-natal", (1, 2), 2),
+    (None, "Acompanhamento de familiar", (1, 2), 5), (None, "Doença", (1, 2), 4),
+]
+MEDICOS = [("Dra. Ana Paula Lins", "AM-4521"), ("Dr. Ricardo Nogueira", "AM-3307"), ("Dra. Cláudia Matos", "AM-6110"),
+           ("Dr. Fernando Abreu", "AM-2984"), ("UPA Campos Sales", None), ("Hospital 28 de Agosto", None)]
+
+
+def gerar_atestados(cur, rnd, hoje, de=420, ate=0, quantidade=170):
+    """Cerca de 14 meses de atestados com padrões reconhecíveis: mais às segundas, pico no inverno amazônico
+    (jan–abr, gripes), Operações de Loja concentrando, alguns funcionários com faltas curtas frequentes."""
+    funcs = [r for r in cur.execute("SELECT id, data_admissao, status, deslig_data FROM funcionarios")]
+    frequentes = [f[0] for f in funcs[3:6]]
+    cids = [c for c in CIDS for _ in range(c[3])]
+    inicio = hoje - timedelta(days=de)
+    for _ in range(quantidade):
+        fid, adm, status, deslig = rnd.choice(funcs + [f for f in funcs if f[0] in frequentes] * 4)
+        cid, tipo, (dmin, dmax), _p = rnd.choice(cids)
+        for _t in range(20):
+            d = inicio + timedelta(days=rnd.randint(0, de - ate))
+            peso = {0: 1.0, 1: .55, 2: .5, 3: .5, 4: .75, 5: .45, 6: .12}[d.weekday()]
+            if d.month in (1, 2, 3, 4):
+                peso *= 1.3
+            if rnd.random() < peso and d.isoformat() >= adm and d <= hoje and (not deslig or d.isoformat() <= deslig):
+                break
+        else:
+            continue
+        dias = rnd.randint(dmin, dmax)
+        med = rnd.choice(MEDICOS)
+        cur.execute("INSERT INTO atestados (funcionario_id, data_inicio, dias, tipo, cid, medico, crm) VALUES (?,?,?,?,?,?,?)",
+                    (fid, d.isoformat(), dias, tipo, cid, med[0], med[1]))
+
+
 def popular(db_path, exemplos=True):
     con = sqlite3.connect(db_path)
     cur = con.cursor()
@@ -175,9 +213,7 @@ def popular(db_path, exemplos=True):
         cur.execute("INSERT INTO advertencias (funcionario_id, data, tipo, motivo, descricao, aplicada_por) VALUES (?,?,?,?,?,?)",
                     (fid, (hoje - timedelta(days=rnd.randint(5, 200))).isoformat(), "Advertência escrita",
                      "Atrasos recorrentes", "Três atrasos superiores a 15 minutos no mês.", "Gerência"))
-    for fid in ids[5:11]:
-        cur.execute("INSERT INTO atestados (funcionario_id, data_inicio, dias, tipo, cid) VALUES (?,?,?,?,?)",
-                    (fid, (hoje - timedelta(days=rnd.randint(1, 60))).isoformat(), rnd.randint(1, 3), "Doença", "J11"))
+    gerar_atestados(cur, rnd, hoje, de=760, quantidade=300)
     for fid in ids[:12]:
         ent = hoje - timedelta(days=rnd.randint(30, 200))
         cur.execute("INSERT INTO epis (funcionario_id, item, ca, quantidade, data_entrega, data_troca) VALUES (?,?,?,?,?,?)",
