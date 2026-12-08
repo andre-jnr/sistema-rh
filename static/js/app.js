@@ -64,6 +64,13 @@ const App = {
 
   async iniciar() {
     hidratarIcones();
+    let eu;
+    try { eu = await api.get('/api/auth/eu'); }
+    catch (e) { $('#view').innerHTML = `<div class="vazio">${ic('alerta')}<h4>Não foi possível falar com o servidor</h4><p>${esc(e.message)}</p></div>`; return; }
+    if (!eu.usuario) { eu.precisa_configurar ? Login.primeiroAcesso() : Login.mostrar(); return; }
+    Perm.definir(eu.usuario);
+    if (eu.usuario.trocar_senha) { Login.trocaObrigatoria(eu.usuario); return; }
+    Login.renderUsuario();
     this.comboFilial = new Combo($('#filtro-filial'), {
       placeholder: 'Todas as filiais', vazio: true, larguraMin: 280,
       opcoes: () => [{ valor: '', rotulo: 'Todas as filiais', sub: `${Ref.funcs.filter(f => f.status !== 'desligado').length} pessoas` }, ...Op.filiais({ todas: true })],
@@ -116,13 +123,17 @@ const App = {
     try {
       if (h === '#/painel') await Painel.render(v);
       else if (h === '#/funcionarios') await Lista.render(v);
-      else if (h === '#/funcionarios/novo') await Ficha.render(v, null);
+      else if (h === '#/funcionarios/novo') {
+        if (Perm.editar) await Ficha.render(v, null);
+        else v.innerHTML = `<div class="vazio">${ic('olho')}<h4>Somente visualização</h4><p>Seu usuário não tem permissão para cadastrar funcionários.</p><a class="btn" href="#/funcionarios">Ver funcionários</a></div>`;
+      }
       else if ((m = h.match(/^#\/funcionarios\/(\d+)(?:\/([\w-]+))?$/))) await Ficha.render(v, Number(m[1]), m[2]);
       else if (h === '#/atestados') await Atestados.render(v, 'dashboard');
       else if (h === '#/atestados/lancamentos') await Atestados.render(v, 'lancamentos');
       else if (h === '#/departamentos') await Estrutura.departamentos(v);
       else if (h === '#/cargos') await Estrutura.cargos(v);
       else if (h === '#/filiais') await Estrutura.filiais(v);
+      else if (h === '#/usuarios') await Usuarios.render(v);
       else v.innerHTML = `<div class="vazio">${ic('alerta')}<h4>Página não encontrada</h4><a class="btn" href="#/painel">Ir para o painel</a></div>`;
     } catch (e) {
       console.error(e);
@@ -175,6 +186,11 @@ const App = {
       b ? b.focus() : Paleta.abrir();
       return;
     }
+    // sem permissão de edição, atalhos que alteram dados não fazem nada
+    const nome = this.vista?.nome;
+    const podeNovo = nome === 'filiais' ? Perm.filiais : nome === 'usuarios' ? Perm.super : Perm.editar;
+    if (k === 'n' && !podeNovo) { toast('Seu usuário só tem permissão para visualizar.', 'aviso', { ms: 1800 }); return; }
+    if (!Perm.editar && ['t', 'p', 'a'].includes(k) && (nome === 'ficha' || nome === 'lista')) return;
     if (this.vista?.teclas?.(e)) return;
     if (k === 'n') { e.preventDefault(); this.vista?.novo ? this.vista.novo() : (location.hash = '#/funcionarios/novo'); return; }
     if (k === 'f' && !e.shiftKey) { e.preventDefault(); this.comboFilial.abrir(); }
@@ -229,12 +245,16 @@ const Paleta = {
     const out = [];
     const acoes = [
       ...(App.vista?.acoes?.() || []),
-      { titulo: 'Novo funcionário', icone: 'mais', kbd: 'N', acao: () => { location.hash = '#/funcionarios/novo'; } },
-      { titulo: 'Lançar atestado', icone: 'saude', acao: () => Atestados.abrir({ aoSalvar: () => App.vista?.recarregar?.() }) },
+      Perm.editar && { titulo: 'Novo funcionário', icone: 'mais', kbd: 'N', acao: () => { location.hash = '#/funcionarios/novo'; } },
+      Perm.editar && { titulo: 'Lançar atestado', icone: 'saude', acao: () => Atestados.abrir({ aoSalvar: () => App.vista?.recarregar?.() }) },
       { titulo: 'Dashboard de atestados', icone: 'grafico', kbd: 'G A', acao: () => { location.hash = '#/atestados'; } },
-      { titulo: 'Novo departamento', icone: 'dep', acao: () => Estrutura.abrirDep() },
-      { titulo: 'Novo cargo', icone: 'cargo', acao: () => Estrutura.abrirCargo() },
-      { titulo: 'Nova filial', icone: 'filial', acao: () => Estrutura.abrirFilial() },
+      Perm.editar && { titulo: 'Novo departamento', icone: 'dep', acao: () => Estrutura.abrirDep() },
+      Perm.editar && { titulo: 'Novo cargo', icone: 'cargo', acao: () => Estrutura.abrirCargo() },
+      Perm.filiais && { titulo: 'Nova filial', icone: 'filial', acao: () => Estrutura.abrirFilial() },
+      Perm.super && { titulo: 'Usuários e permissões', icone: 'escudo', acao: () => { location.hash = '#/usuarios'; } },
+      Perm.super && { titulo: 'Novo usuário', icone: 'mais', acao: () => { location.hash = '#/usuarios'; setTimeout(() => Usuarios.abrir(), 300); } },
+      { titulo: 'Alterar minha senha', icone: 'escudo', acao: () => Login.trocarSenha() },
+      { titulo: 'Sair do sistema', icone: 'sair', acao: () => Login.sair() },
       { titulo: 'Ir para o painel', icone: 'painel', kbd: 'G P', acao: () => { location.hash = '#/painel'; } },
       { titulo: 'Ir para funcionários', icone: 'pessoas', kbd: 'G F', acao: () => { location.hash = '#/funcionarios'; } },
       { titulo: 'Ir para departamentos', icone: 'dep', kbd: 'G D', acao: () => { location.hash = '#/departamentos'; } },
@@ -242,7 +262,7 @@ const Paleta = {
       { titulo: 'Ir para filiais', icone: 'filial', kbd: 'G L', acao: () => { location.hash = '#/filiais'; } },
       { titulo: 'Alternar tema claro/escuro', icone: 'lua', acao: () => App.alternarTema() },
       { titulo: 'Atalhos do teclado', icone: 'teclado', kbd: '?', acao: () => mostrarAtalhos() },
-    ];
+    ].filter(Boolean);
     if (!partes.length) {
       const recentes = (JSON.parse(localStorage.getItem('rh.recentes') || '[]')).map(id => Ref.func(id)).filter(Boolean).slice(0, 5);
       recentes.forEach(f => out.push({ grupo: 'Abertos recentemente', titulo: f.nome, sub: `${f.matricula} · ${f.cargo_nome || 'sem cargo'} · ${f.filial_nome || ''}`, avatar: f.nome, foto: f.foto, status: f.status, acao: () => { location.hash = `#/funcionarios/${f.id}`; } }));

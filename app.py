@@ -10,14 +10,18 @@ A interface é uma página única em static/ que conversa com a API /api/*.
 """
 import json
 import os
+import re
+import secrets
+import time
 import shutil
 import socket
 import sqlite3
 import sys
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from flask import Flask, g, jsonify, request, send_from_directory, send_file, abort
+from flask import Flask, g, jsonify, request, send_from_directory, send_file, abort, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,6 +55,24 @@ MAX_ANEXO_MB = int(os.environ.get("MAX_ANEXO_MB", "20"))
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = MAX_ANEXO_MB * 1024 * 1024
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_NAME="rh_sessao", PERMANENT_SESSION_LIFETIME=timedelta(days=30))
+
+
+def carregar_segredo():
+    """Chave que assina o cookie de sessão. Fica em dados/segredo.key (gerada na primeira vez)."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    os.makedirs(DADOS, exist_ok=True)
+    caminho = os.path.join(DADOS, "segredo.key")
+    if not os.path.exists(caminho):
+        with open(caminho, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(caminho) as f:
+        return f.read().strip()
+
+
+app.secret_key = carregar_segredo()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS filiais (
@@ -183,6 +205,22 @@ CREATE TABLE IF NOT EXISTS desenvolvimento (
     carga_horaria REAL, resultado TEXT, observacoes TEXT, documento_id INTEGER,
     criado_em TEXT DEFAULT (datetime('now','localtime'))
 );
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    login TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    senha_hash TEXT NOT NULL,
+    superusuario INTEGER DEFAULT 0,
+    pode_editar INTEGER DEFAULT 0,
+    ver_salarios INTEGER DEFAULT 0,
+    gerenciar_filiais INTEGER DEFAULT 0,
+    ativo INTEGER DEFAULT 1,
+    trocar_senha INTEGER DEFAULT 0,
+    sessao_versao INTEGER DEFAULT 0,
+    ultimo_acesso TEXT,
+    criado_por TEXT,
+    criado_em TEXT DEFAULT (datetime('now','localtime'))
+);
 CREATE TABLE IF NOT EXISTS historico (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     funcionario_id INTEGER NOT NULL,
@@ -191,6 +229,7 @@ CREATE TABLE IF NOT EXISTS historico (
     titulo TEXT,
     descricao TEXT,
     dados TEXT,
+    autor TEXT,
     criado_em TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_func_filial ON funcionarios(filial_id);
@@ -285,9 +324,10 @@ def cpf_valido(cpf):
 
 
 def registrar(fid, tipo, titulo, descricao=None, data=None, dados=None):
+    autor = g.usuario["nome"] if g.get("usuario") else None
     db().execute(
-        "INSERT INTO historico (funcionario_id, data, tipo, titulo, descricao, dados) VALUES (?,?,?,?,?,?)",
-        (fid, data or hoje(), tipo, titulo, descricao, json.dumps(dados, ensure_ascii=False) if dados else None),
+        "INSERT INTO historico (funcionario_id, data, tipo, titulo, descricao, dados, autor) VALUES (?,?,?,?,?,?,?)",
+        (fid, data or hoje(), tipo, titulo, descricao, json.dumps(dados, ensure_ascii=False) if dados else None, autor),
     )
 
 
@@ -321,6 +361,255 @@ def grande(_e):
     return erro(f"Arquivo maior que {MAX_ANEXO_MB} MB.", 413)
 
 
+# ---------------------------------------------------------------- autenticação e permissões
+PERMISSOES = ("pode_editar", "ver_salarios", "gerenciar_filiais")
+ROTAS_LIVRES = {"/api/auth/eu", "/api/auth/login", "/api/auth/primeiro", "/api/auth/sair"}
+TENTATIVAS = {}                       # (login, ip) -> [horários de falhas]
+MAX_TENTATIVAS, JANELA_TENTATIVAS = 5, 600
+
+
+def pode(perm, u=None):
+    u = u if u is not None else g.get("usuario")
+    return bool(u and (u["superusuario"] or u.get(perm)))
+
+
+def pode_salario():
+    return pode("ver_salarios")
+
+
+def usuario_publico(u):
+    return {"id": u["id"], "nome": u["nome"], "login": u["login"], "superusuario": bool(u["superusuario"]),
+            "pode_editar": pode("pode_editar", u), "ver_salarios": pode("ver_salarios", u),
+            "gerenciar_filiais": pode("gerenciar_filiais", u), "trocar_senha": bool(u["trocar_senha"])}
+
+
+def usuario_da_sessao():
+    uid = session.get("uid")
+    if not uid:
+        return None
+    u = linha("SELECT * FROM usuarios WHERE id=?", (uid,))
+    if not u or not u["ativo"] or u["sessao_versao"] != session.get("ver"):
+        session.clear()
+        return None
+    return u
+
+
+def abrir_sessao(u, lembrar):
+    session.clear()
+    session["uid"] = u["id"]
+    session["ver"] = u["sessao_versao"]
+    session.permanent = bool(lembrar)
+    db().execute("UPDATE usuarios SET ultimo_acesso=datetime('now','localtime') WHERE id=?", (u["id"],))
+    db().commit()
+
+
+@app.before_request
+def autenticar():
+    if not request.path.startswith("/api/"):
+        return None
+    g.usuario = usuario_da_sessao()
+    p = request.path
+    if p in ROTAS_LIVRES:
+        return None
+    u = g.usuario
+    if not u:
+        return erro("Sua sessão expirou. Entre novamente.", 401)
+    if u["trocar_senha"] and p != "/api/auth/senha":
+        return erro("Defina uma nova senha para continuar.", 403)
+    if p.startswith("/api/usuarios") and not u["superusuario"]:
+        return erro("Só administradores podem gerenciar usuários.", 403)
+    if request.method in ("POST", "PUT", "DELETE") and not p.startswith(("/api/auth/", "/api/usuarios")):
+        if p.startswith("/api/filiais"):
+            if not pode("gerenciar_filiais"):
+                return erro("Seu usuário não tem permissão para criar ou alterar filiais.", 403)
+        elif not pode("pode_editar"):
+            return erro("Seu usuário só tem permissão para visualizar.", 403)
+    return None
+
+
+@app.get("/api/auth/eu")
+def auth_eu():
+    vazio = linha("SELECT COUNT(*) AS n FROM usuarios")["n"] == 0
+    return jsonify({"usuario": usuario_publico(g.usuario) if g.usuario else None, "precisa_configurar": vazio})
+
+
+def validar_senha(senha):
+    if not senha or len(senha) < 6:
+        return "A senha precisa ter pelo menos 6 caracteres."
+    return None
+
+
+@app.post("/api/auth/primeiro")
+def auth_primeiro():
+    """Cria o primeiro administrador. Só funciona enquanto não existir nenhum usuário."""
+    if linha("SELECT COUNT(*) AS n FROM usuarios")["n"]:
+        return erro("O sistema já tem usuários. Entre com o seu login.", 409)
+    d = request.get_json(force=True)
+    nome, login_ = limpar(d.get("nome")), limpar(d.get("login"))
+    if not nome or not login_:
+        return erro("Informe nome e login.")
+    msg = validar_senha(d.get("senha"))
+    if msg:
+        return erro(msg)
+    cur = db().execute("""INSERT INTO usuarios (nome, login, senha_hash, superusuario, pode_editar, ver_salarios, gerenciar_filiais, criado_por)
+                          VALUES (?,?,?,1,1,1,1,'configuração inicial')""", (nome, login_.lower(), generate_password_hash(d["senha"])))
+    db().commit()
+    abrir_sessao(linha("SELECT * FROM usuarios WHERE id=?", (cur.lastrowid,)), True)
+    return jsonify({"ok": True})
+
+
+@app.post("/api/auth/login")
+def auth_login():
+    d = request.get_json(force=True)
+    login_ = (limpar(d.get("login")) or "").lower()
+    chave = (login_, request.remote_addr)
+    agora = time.time()
+    falhas = [t for t in TENTATIVAS.get(chave, []) if agora - t < JANELA_TENTATIVAS]
+    if len(falhas) >= MAX_TENTATIVAS:
+        espera = int((JANELA_TENTATIVAS - (agora - falhas[0])) / 60) + 1
+        return erro(f"Muitas tentativas erradas. Tente de novo em {espera} minuto(s).", 429)
+    u = linha("SELECT * FROM usuarios WHERE login=?", (login_,))
+    if not u or not check_password_hash(u["senha_hash"], d.get("senha") or ""):
+        falhas.append(agora)
+        TENTATIVAS[chave] = falhas
+        restam = MAX_TENTATIVAS - len(falhas)
+        return erro("Login ou senha incorretos." + (f" {restam} tentativa(s) restante(s)." if restam <= 2 else ""), 401)
+    if not u["ativo"]:
+        return erro("Este usuário está desativado. Fale com um administrador.", 403)
+    TENTATIVAS.pop(chave, None)
+    abrir_sessao(u, d.get("lembrar"))
+    return jsonify({"usuario": usuario_publico(u)})
+
+
+@app.post("/api/auth/sair")
+def auth_sair():
+    session.clear()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/auth/senha")
+def auth_senha():
+    d = request.get_json(force=True)
+    u = g.usuario
+    if not check_password_hash(u["senha_hash"], d.get("atual") or ""):
+        return erro("A senha atual não confere.")
+    msg = validar_senha(d.get("nova"))
+    if msg:
+        return erro(msg)
+    if d.get("nova") == d.get("atual"):
+        return erro("A nova senha precisa ser diferente da atual.")
+    db().execute("UPDATE usuarios SET senha_hash=?, trocar_senha=0, sessao_versao=sessao_versao+1 WHERE id=?",
+                 (generate_password_hash(d["nova"]), u["id"]))
+    db().commit()
+    session["ver"] = u["sessao_versao"] + 1          # mantém esta sessão; derruba as outras
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------- usuários (só superusuário)
+def superusuarios_ativos(exceto=None):
+    return linha("SELECT COUNT(*) AS n FROM usuarios WHERE superusuario=1 AND ativo=1 AND id!=?", (exceto or 0,))["n"]
+
+
+@app.get("/api/usuarios")
+def usuarios_lista():
+    return jsonify(linhas("""SELECT id, nome, login, superusuario, pode_editar, ver_salarios, gerenciar_filiais, ativo,
+                                    trocar_senha, ultimo_acesso, criado_por, criado_em FROM usuarios ORDER BY ativo DESC, nome COLLATE NOCASE"""))
+
+
+def dados_usuario(d):
+    sup = 1 if d.get("superusuario") else 0
+    return {"nome": limpar(d.get("nome")), "login": (limpar(d.get("login")) or "").lower(), "superusuario": sup,
+            "pode_editar": 1 if sup or d.get("pode_editar") else 0, "ver_salarios": 1 if sup or d.get("ver_salarios") else 0,
+            "gerenciar_filiais": 1 if sup or d.get("gerenciar_filiais") else 0, "ativo": 0 if d.get("ativo") is False else 1}
+
+
+@app.post("/api/usuarios")
+def usuario_criar():
+    d = request.get_json(force=True)
+    v = dados_usuario(d)
+    if not v["nome"] or not v["login"]:
+        return erro("Informe nome e login.")
+    if not re.fullmatch(r"[a-z0-9._-]{3,40}", v["login"]):
+        return erro("O login deve ter de 3 a 40 caracteres: letras sem acento, números, ponto, hífen ou sublinhado.")
+    if linha("SELECT id FROM usuarios WHERE login=?", (v["login"],)):
+        return erro("Já existe um usuário com esse login.", 409)
+    msg = validar_senha(d.get("senha"))
+    if msg:
+        return erro(msg)
+    cur = db().execute("""INSERT INTO usuarios (nome, login, senha_hash, superusuario, pode_editar, ver_salarios, gerenciar_filiais,
+                          ativo, trocar_senha, criado_por) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       (v["nome"], v["login"], generate_password_hash(d["senha"]), v["superusuario"], v["pode_editar"],
+                        v["ver_salarios"], v["gerenciar_filiais"], v["ativo"], 1 if d.get("trocar_senha", True) else 0, g.usuario["nome"]))
+    db().commit()
+    return jsonify({"id": cur.lastrowid})
+
+
+@app.put("/api/usuarios/<int:id_>")
+def usuario_salvar(id_):
+    atual = linha("SELECT * FROM usuarios WHERE id=?", (id_,))
+    if not atual:
+        return erro("Usuário não encontrado.", 404)
+    d = request.get_json(force=True)
+    v = dados_usuario(d)
+    if not v["nome"] or not v["login"]:
+        return erro("Informe nome e login.")
+    if not re.fullmatch(r"[a-z0-9._-]{3,40}", v["login"]):
+        return erro("O login deve ter de 3 a 40 caracteres: letras sem acento, números, ponto, hífen ou sublinhado.")
+    if linha("SELECT id FROM usuarios WHERE login=? AND id!=?", (v["login"], id_)):
+        return erro("Já existe um usuário com esse login.", 409)
+    if atual["superusuario"] and atual["ativo"] and (not v["superusuario"] or not v["ativo"]) and not superusuarios_ativos(id_):
+        return erro("Este é o único administrador ativo. Promova outra pessoa antes de tirar o acesso dele.", 409)
+    if id_ == g.usuario["id"] and (not v["ativo"] or not v["superusuario"]):
+        return erro("Você não pode desativar nem tirar o acesso de administrador do seu próprio usuário.", 409)
+    # perder permissões ou ser desativado derruba as sessões abertas
+    derruba = any(atual[k] and not v[k] for k in ("superusuario",) + PERMISSOES) or (atual["ativo"] and not v["ativo"])
+    db().execute(f"""UPDATE usuarios SET {','.join(k + '=?' for k in v)}{', sessao_versao=sessao_versao+1' if derruba and id_ != g.usuario['id'] else ''}
+                     WHERE id=?""", list(v.values()) + [id_])
+    db().commit()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/usuarios/<int:id_>/senha")
+def usuario_redefinir_senha(id_):
+    d = request.get_json(force=True)
+    msg = validar_senha(d.get("senha"))
+    if msg:
+        return erro(msg)
+    db().execute("UPDATE usuarios SET senha_hash=?, trocar_senha=?, sessao_versao=sessao_versao+1 WHERE id=?",
+                 (generate_password_hash(d["senha"]), 1 if d.get("trocar_senha", True) else 0, id_))
+    db().commit()
+    if id_ == g.usuario["id"]:
+        session["ver"] = g.usuario["sessao_versao"] + 1
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/usuarios/<int:id_>")
+def usuario_excluir(id_):
+    if id_ == g.usuario["id"]:
+        return erro("Você não pode excluir o seu próprio usuário.", 409)
+    u = linha("SELECT * FROM usuarios WHERE id=?", (id_,))
+    if u and u["superusuario"] and u["ativo"] and not superusuarios_ativos(id_):
+        return erro("Não é possível excluir o único administrador ativo.", 409)
+    db().execute("DELETE FROM usuarios WHERE id=?", (id_,))
+    db().commit()
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------- ocultação de salários
+def ocultar_salario_func(f):
+    if not pode_salario() and f is not None:
+        f["salario"] = None
+    return f
+
+
+def mascarar_valores(txt):
+    """Tira valores em reais e percentuais de reajuste dos textos do histórico."""
+    if not txt or pode_salario():
+        return txt
+    txt = re.sub(r"R\$\s?[\d.]+(,\d{2})?", "R$ •••", txt)
+    return re.sub(r"\s?\([+-]?[\d.,]+%\)", "", txt)
+
+
 # ---------------------------------------------------------------- referência
 @app.get("/api/referencia")
 def referencia():
@@ -329,9 +618,9 @@ def referencia():
         "filiais": linhas("""SELECT f.*, (SELECT COUNT(*) FROM funcionarios WHERE filial_id=f.id AND status!='desligado') AS headcount
                              FROM filiais f ORDER BY f.nome"""),
         "departamentos": listar_departamentos(),
-        "cargos": linhas("""SELECT c.*, d.nome AS departamento_nome, d.cor AS departamento_cor
-                            FROM cargos c LEFT JOIN departamentos d ON d.id=c.departamento_id
-                            ORDER BY c.nome"""),
+        "cargos": [c if pode_salario() else {**c, "salario_min": None, "salario_max": None} for c in linhas(
+            """SELECT c.*, d.nome AS departamento_nome, d.cor AS departamento_cor
+               FROM cargos c LEFT JOIN departamentos d ON d.id=c.departamento_id ORDER BY c.nome""")],
         "funcionarios": listar_funcionarios(),
         "hoje": hoje(),
     })
@@ -447,6 +736,8 @@ def cargo_criar():
         return erro("Informe o nome do cargo.")
     vals = [limpar(d.get(c)) for c in CAMPOS_CARGO]
     vals[CAMPOS_CARGO.index("status")] = d.get("status") or "ativo"
+    if not pode_salario():
+        vals[CAMPOS_CARGO.index("salario_min")] = vals[CAMPOS_CARGO.index("salario_max")] = None
     cur = db().execute(f"INSERT INTO cargos ({','.join(CAMPOS_CARGO)}) VALUES ({','.join('?' * len(CAMPOS_CARGO))})", vals)
     db().commit()
     return jsonify({"id": cur.lastrowid})
@@ -459,6 +750,10 @@ def cargo_salvar(id_):
         return erro("Informe o nome do cargo.")
     vals = [limpar(d.get(c)) for c in CAMPOS_CARGO]
     vals[CAMPOS_CARGO.index("status")] = d.get("status") or "ativo"
+    if not pode_salario():
+        atual = linha("SELECT salario_min, salario_max FROM cargos WHERE id=?", (id_,)) or {}
+        vals[CAMPOS_CARGO.index("salario_min")] = atual.get("salario_min")
+        vals[CAMPOS_CARGO.index("salario_max")] = atual.get("salario_max")
     db().execute(f"UPDATE cargos SET {','.join(c + '=?' for c in CAMPOS_CARGO)} WHERE id=?", vals + [id_])
     db().commit()
     return jsonify({"ok": True})
@@ -476,7 +771,7 @@ def cargo_excluir(id_):
 
 # ---------------------------------------------------------------- funcionários
 def listar_funcionarios():
-    return linhas("""
+    return [ocultar_salario_func(f) for f in linhas("""
         SELECT f.id, f.matricula, f.nome, f.cpf, f.status, f.filial_id, f.cargo_id, f.departamento_id,
                f.gestor_id, f.data_admissao, f.data_nascimento, f.tipo_contrato, f.salario, f.celular, f.email,
                f.afast_motivo, f.afast_inicio, f.afast_retorno, f.deslig_data, f.genero, f.foto,
@@ -487,7 +782,7 @@ def listar_funcionarios():
           LEFT JOIN departamentos d ON d.id=f.departamento_id
           LEFT JOIN filiais fi ON fi.id=f.filial_id
           LEFT JOIN funcionarios gg ON gg.id=f.gestor_id
-         ORDER BY f.nome COLLATE NOCASE""")
+         ORDER BY f.nome COLLATE NOCASE""")]
 
 
 @app.get("/api/funcionarios")
@@ -504,6 +799,7 @@ def func_obter(id_):
     for t in list(SUBS) + ["documentos"]:
         contagem[t] = linha(f"SELECT COUNT(*) AS n FROM {t} WHERE funcionario_id=?", (id_,))["n"]
     f["contagem"] = contagem
+    ocultar_salario_func(f)
     return jsonify(f)
 
 
@@ -530,6 +826,8 @@ def func_criar():
     if msg:
         return erro(msg, 409)
     campos = CAMPOS_FUNC_CRIACAO
+    if not pode_salario():
+        d["salario"] = None
     vals = [limpar(d.get(c)) for c in campos]
     mat = proxima_matricula()
     cur = db().execute(
@@ -636,7 +934,7 @@ def func_movimentar(id_):
     tipo = d.get("tipo") or "promocao"
     cargo = limpar(d.get("cargo_id")) or f["cargo_id"]
     salario = limpar(d.get("salario"))
-    salario = float(salario) if salario not in (None, "") else f["salario"]
+    salario = float(salario) if salario not in (None, "") and pode_salario() else f["salario"]
     if str(cargo or "") == str(f["cargo_id"] or "") and (salario or 0) == (f["salario"] or 0):
         return erro("Nada mudou: altere o cargo ou o salário.")
     sets = {"cargo_id": cargo, "salario": salario}
@@ -915,8 +1213,8 @@ def atestados_todos():
 def linha_do_tempo(id_):
     ev = []
     for h in linhas("SELECT * FROM historico WHERE funcionario_id=?", (id_,)):
-        ev.append({"data": h["data"], "tipo": h["tipo"], "titulo": h["titulo"], "descricao": h["descricao"],
-                   "criado_em": h["criado_em"]})
+        ev.append({"data": h["data"], "tipo": h["tipo"], "titulo": h["titulo"], "descricao": mascarar_valores(h["descricao"]),
+                   "criado_em": h["criado_em"], "autor": h.get("autor")})
     for a in linhas("SELECT * FROM advertencias WHERE funcionario_id=?", (id_,)):
         desc = a["motivo"] or ""
         if a["dias_suspensao"]:
@@ -958,7 +1256,7 @@ def painel():
         "afastados": n("f.status='afastado'"),
         "desligados_ano": n("f.status='desligado' AND substr(f.deslig_data,1,4)=?", (ano,)),
         "admissoes_mes": n("substr(f.data_admissao,1,7)=?", (ym,)),
-        "folha": linha(f"SELECT COALESCE(SUM(salario),0) AS s FROM funcionarios f WHERE status!='desligado' {filtro}", args)["s"],
+        "folha": None if not pode_salario() else linha(f"SELECT COALESCE(SUM(salario),0) AS s FROM funcionarios f WHERE status!='desligado' {filtro}", args)["s"],
     }
     por_dep = linhas(f"""SELECT d.id, d.nome, d.cor, COUNT(f.id) AS n FROM funcionarios f
                           JOIN departamentos d ON d.id=f.departamento_id
@@ -985,6 +1283,9 @@ def painel():
                            WHERE a.data_inicio >= date('now','localtime','-30 day') {filtro} ORDER BY a.data_inicio DESC LIMIT 8""", args)
     movimentos = linhas(f"""SELECT h.*, f.nome FROM historico h JOIN funcionarios f ON f.id=h.funcionario_id
                             WHERE 1=1 {filtro} ORDER BY h.criado_em DESC, h.id DESC LIMIT 12""", args)
+    for m in movimentos:
+        m["descricao"] = mascarar_valores(m["descricao"])
+        m.pop("dados", None)
     return jsonify({"kpis": kpis, "por_dep": por_dep, "por_filial": por_filial, "aniversariantes": aniversariantes,
                     "afastados": afastados, "experiencia": experiencia, "epis": epis, "docs": docs,
                     "atestados": atestados, "movimentos": movimentos})
@@ -1018,6 +1319,8 @@ def iniciar_banco():
     colunas = {r[1] for r in con.execute("PRAGMA table_info(funcionarios)")}
     if "foto" not in colunas:
         con.execute("ALTER TABLE funcionarios ADD COLUMN foto TEXT")
+    if "autor" not in {r[1] for r in con.execute("PRAGMA table_info(historico)")}:
+        con.execute("ALTER TABLE historico ADD COLUMN autor TEXT")
     con.commit()
     con.close()
     if novo:

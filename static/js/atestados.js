@@ -81,7 +81,7 @@ const Atestados = {
     };
     const nomeFunc = Ref.func(funcionarioId || reg?.funcionario_id)?.nome;
     modal({
-      titulo: reg ? 'Editar atestado' : 'Lançar atestado', sub: nomeFunc ? esc(nomeFunc) : 'Fica registrado na ficha do funcionário', corpo: form.el, tam: 'm',
+      titulo: reg ? (Perm.editar ? 'Editar atestado' : 'Atestado') : 'Lançar atestado', sub: nomeFunc ? esc(nomeFunc) : 'Fica registrado na ficha do funcionário', corpo: form.el, tam: 'm', edita: 'editar',
       esquerda: reg ? [
         { texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
           if (!await confirmar('Excluir este atestado?', { ok: 'Excluir', perigo: true })) return false;
@@ -174,7 +174,7 @@ const Atestados = {
         <div class="acoes">
           <div class="seg"><a href="#/atestados" class="${aba === 'dashboard' ? 'on' : ''}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:7px;color:inherit;font-weight:550">${ic('grafico')}Dashboard</a>
             <a href="#/atestados/lancamentos" class="${aba === 'lancamentos' ? 'on' : ''}" style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:7px;color:inherit;font-weight:550">${ic('lista')}Lançamentos</a></div>
-          <button class="btn btn-primario" id="at-novo">${ic('mais')}Lançar atestado <kbd>N</kbd></button>
+          <button class="btn btn-primario" id="at-novo" data-perm="editar">${ic('mais')}Lançar atestado <kbd>N</kbd></button>
         </div>
       </div>
       <div class="cartao filtros" id="at-filtros" style="margin-bottom:16px"></div>
@@ -227,7 +227,7 @@ const Atestados = {
           <td>${a.departamento_nome ? `<span class="tag-dep"><span class="dot" style="background:${a.departamento_cor}"></span>${esc(a.departamento_nome)}</span>` : '—'}</td>
           <td>${a.documento_id ? `<button class="btn btn-fantasma btn-p btn-icone" data-doc="${i}" title="Ver atestado">${ic('doc')}</button>` : '<span class="chip aviso" title="Sem documento anexado">pendente</span>'}</td>
         </tr>`).join('')}</tbody></table></div>`
-        : `<div class="vazio">${ic('saude')}<h4>Nenhum atestado no período</h4><p>Ajuste o período ou os filtros.</p><button class="btn btn-primario" data-novo>${ic('mais')}Lançar atestado</button></div>`}
+        : `<div class="vazio">${ic('saude')}<h4>Nenhum atestado no período</h4><p>Ajuste o período ou os filtros.</p><button class="btn btn-primario" data-novo data-perm="editar">${ic('mais')}Lançar atestado</button></div>`}
       <div class="rodape-tabela"><span><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>N</kbd> lançar</span></div></div>`;
     $$('th.ord', corpo).forEach(h => h.onclick = () => { const c = h.dataset.c; this.ordem = { col: c, dir: this.ordem.col === c ? -this.ordem.dir : (c === 'data_inicio' || c === 'dias' ? -1 : 1) }; this.desenharLista(); });
     $$('tbody tr[data-i]', corpo).forEach(tr => tr.onclick = e => { if (!e.target.closest('[data-doc]')) this.editar(lista[tr.dataset.i]); });

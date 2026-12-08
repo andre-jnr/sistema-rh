@@ -25,10 +25,13 @@
       <a href="#/departamentos" data-rota="departamentos"><i data-i="dep"></i><span>Departamentos</span><kbd>G D</kbd></a>
       <a href="#/cargos" data-rota="cargos"><i data-i="cargo"></i><span>Cargos</span><kbd>G C</kbd></a>
       <a href="#/filiais" data-rota="filiais"><i data-i="filial"></i><span>Filiais</span><kbd>G L</kbd></a>
+      <div class="menu-titulo" data-perm="super">Administração</div>
+      <a href="#/usuarios" data-rota="usuarios" data-perm="super"><i data-i="escudo"></i><span>Usuários</span></a>
     </nav>
     <div class="sidebar-rodape">
       <button class="btn-link" id="btn-atalhos"><i data-i="teclado"></i><span>Atalhos do teclado</span><kbd>?</kbd></button>
       <button class="btn-link" id="btn-tema"><i data-i="lua"></i><span>Tema escuro</span></button>
+      <button class="usuario-bloco" id="usuario-bloco" title="Minha conta"></button>
     </div>
   </aside>
 
@@ -42,7 +45,7 @@
         <i data-i="busca"></i><span>Buscar funcionário, cargo, ação…</span><kbd>Ctrl K</kbd>
       </button>
       <div class="topo-acoes">
-        <button class="btn btn-primario" id="btn-novo-func"><i data-i="mais"></i>Novo funcionário <kbd>N</kbd></button>
+        <button class="btn btn-primario" id="btn-novo-func" data-perm="editar"><i data-i="mais"></i>Novo funcionário <kbd>N</kbd></button>
       </div>
     </header>
     <main id="view" class="view"></main>
@@ -53,6 +56,7 @@
 <script src="/static/js/util.js"></script>
 <script src="/static/js/combo.js"></script>
 <script src="/static/js/form.js"></script>
+<script src="/static/js/login.js"></script>
 <script src="/static/js/app.js"></script>
 <script src="/static/js/painel.js"></script>
 <script src="/static/js/funcionarios.js"></script>
@@ -60,6 +64,7 @@
 <script src="/static/js/estrutura.js"></script>
 <script src="/static/js/foto.js"></script>
 <script src="/static/js/atestados.js"></script>
+<script src="/static/js/usuarios.js"></script>
 <script>App.iniciar();</script>
 </body>
 </html>

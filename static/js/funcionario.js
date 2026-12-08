@@ -92,15 +92,15 @@ const Ficha = {
     const cargo = Ref.cargo(f.cargo_id), dep = Ref.dep(f.departamento_id), filial = Ref.filial(f.filial_id);
     const cab = $('#ficha-cab', this.v);
     let acoes = '';
-    if (!novo) {
+    if (!novo && Perm.editar) {
       if (f.status !== 'desligado') {
         acoes = `<button class="btn" data-a="transferir" title="Transferir de filial (T)">${ic('transferir')}Transferir</button>
           <button class="btn" data-a="movimentar" title="Promoção ou reajuste (P)">${ic('subir')}Promoção / reajuste</button>
           ${f.status === 'afastado' ? `<button class="btn" data-a="retornar" title="Registrar retorno (A)">${ic('play')}Retorno</button>`
             : `<button class="btn" data-a="afastar" title="Afastar (A)">${ic('pausa')}Afastar</button>`}`;
       } else acoes = `<button class="btn" data-a="reativar">${ic('play')}Readmitir / cancelar desligamento</button>`;
-      acoes += `<button class="btn btn-icone" data-a="menu" title="Mais ações">${ic('mais3')}</button>`;
     }
+    if (!novo) acoes += `<button class="btn btn-icone" data-a="menu" title="Mais ações">${ic('mais3')}</button>`;
     const idade = fmt.idade(f.data_nascimento);
     const fotoHtml = this.fotoPendenteUrl
       ? `<span class="avatar g com-foto"><img src="${this.fotoPendenteUrl}" alt=""></span>` : avatar(nome, 'g', f.foto);
@@ -122,6 +122,7 @@ const Ficha = {
       <div class="acoes">${acoes}</div>`;
     $$('[data-a]', cab).forEach(b => b.onclick = () => this.acao(b.dataset.a, b));
     const fb = $('#foto-btn', cab);
+    if (!Perm.editar) { fb.title = ''; fb.tabIndex = -1; this.renderAbas(); return; }
     fb.onclick = () => Foto.editar({
       ancora: fb, temFoto: !!(f.foto || this.fotoPendente),
       aoEscolher: blob => this.definirFoto(blob),
@@ -276,10 +277,10 @@ const Ficha = {
             aoMudar: (v, fm) => {
               const c = Ref.cargo(v); if (!c) return;
               if (c.departamento_id && !fm.ctl.departamento_id.get()) { fm.ctl.departamento_id.set(c.departamento_id); this.sugerirGestor(); }
-              if (c.salario_min && !fm.ctl.salario.get()) fm.ctl.salario.set(c.salario_min);
+              if (fm.ctl.salario && c.salario_min && !fm.ctl.salario.get()) fm.ctl.salario.set(c.salario_min);
               if (c.carga_horaria && !fm.ctl.jornada.get()) fm.ctl.jornada.set(`${fmt.num(c.carga_horaria)}h semanais`);
             } },
-        editar
+        !Perm.salarios ? null : editar
           ? { n: 'salario', l: 'Salário', t: 'fixo', w: 6, exibir: v => `<b class="num">${fmt.moeda(v)}</b>`, acao: f.status !== 'desligado' && { texto: 'Reajustar', icone: 'dinheiro', fn: () => this.acao('movimentar') },
             dicaFn: v => { const c = Ref.cargo(v.cargo_id); return c && faixaTxt(c) ? `Faixa do cargo: ${faixaTxt(c)}` : ''; } }
           : { n: 'salario', l: 'Salário (R$)', t: 'moeda', w: 6,
@@ -341,9 +342,10 @@ const Ficha = {
     const secoes = $('#secoes', this.v);
     secoes.innerHTML = '';
     for (const s of ABAS_FORM) {
-      this.forms[s] = montarForm(def[s], f, { aoMudar: () => this.atualizarBarra() });
+      this.forms[s] = montarForm(def[s].filter(Boolean), f, { aoMudar: () => this.atualizarBarra() });
       secoes.append(this.forms[s].el);
     }
+    if (!Perm.editar) travarEdicao(secoes);
     this.snapshot = this.valores();
   },
 
@@ -442,11 +444,11 @@ const Ficha = {
     else if (a === 'reativar') this.reativar();
     else if (a === 'menu') menuPop(ancora, [
       { texto: 'Linha do tempo', icone: 'tempo', acao: () => this.trocarAba('linha-do-tempo') },
-      { texto: 'Anexar documento', icone: 'upload', acao: () => { this.trocarAba('documentos'); setTimeout(() => $('#doc-input')?.click(), 200); } },
+      Perm.editar && { texto: 'Anexar documento', icone: 'upload', acao: () => { this.trocarAba('documentos'); setTimeout(() => $('#doc-input')?.click(), 200); } },
       { texto: 'Copiar resumo do cadastro', icone: 'copiar', acao: () => this.copiarResumo() },
-      '-',
-      this.f.status !== 'desligado' && { texto: 'Desligar…', icone: 'sair', perigo: true, acao: () => this.trocarAba('desligamento') },
-      { texto: 'Excluir cadastro', icone: 'lixo', perigo: true, acao: () => this.excluir() },
+      Perm.editar && '-',
+      Perm.editar && this.f.status !== 'desligado' && { texto: 'Desligar…', icone: 'sair', perigo: true, acao: () => this.trocarAba('desligamento') },
+      Perm.editar && { texto: 'Excluir cadastro', icone: 'lixo', perigo: true, acao: () => this.excluir() },
     ]);
   },
 
@@ -537,12 +539,12 @@ const Ficha = {
     painel.innerHTML = `<div class="cartao">
       <div class="sub-topo"><h3>${cfg.titulo}</h3><div class="resumo">${lista.length ? (cfg.resumo?.(lista, this) || '') : ''}</div>
         ${cfg.extraTopo?.(lista, this) || ''}
-        <button class="btn btn-primario" data-novo>${ic('mais')}Adicionar <kbd>N</kbd></button></div>
+        <button class="btn btn-primario" data-novo data-perm="editar">${ic('mais')}Adicionar <kbd>N</kbd></button></div>
       ${cfg.alerta ? `<div style="padding:14px 18px 0">${cfg.alerta(lista, this) || ''}</div>` : ''}
       ${lista.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr>${cfg.colunas.map(c => `<th>${c.t}</th>`).join('')}<th></th></tr></thead>
         <tbody>${lista.map((r, i) => `<tr data-i="${i}">${cfg.colunas.map(c => `<td>${c.v(r, this)}</td>`).join('')}
           <td class="acoes-linha">${r.documento_id ? `<button class="btn btn-fantasma btn-p btn-icone" data-doc="${i}" title="Ver anexo">${ic('doc')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-        : `<div class="vazio">${ic(cfg.icone)}<h4>${cfg.vazio}</h4><p>${cfg.vazioDica || ''}</p><button class="btn btn-primario" data-novo>${ic('mais')}Adicionar ${cfg.singular}</button></div>`}
+        : `<div class="vazio">${ic(cfg.icone)}<h4>${cfg.vazio}</h4><p>${cfg.vazioDica || ''}</p><button class="btn btn-primario" data-novo data-perm="editar">${ic('mais')}Adicionar ${cfg.singular}</button></div>`}
     </div>`;
     $$('[data-novo]', painel).forEach(b => b.onclick = () => this.abrirSub(cfg));
     $$('tbody tr', painel).forEach(tr => tr.onclick = e => { if (!e.target.closest('[data-doc]')) this.abrirSub(cfg, lista[tr.dataset.i]); });
@@ -567,7 +569,7 @@ const Ficha = {
       await depois(reg ? 'Registro atualizado' : `${cfg.singular[0].toUpperCase() + cfg.singular.slice(1)} adicionado(a)`);
     };
     const m = modal({
-      titulo: reg ? `Editar ${cfg.singular}` : `Adicionar ${cfg.singular}`, sub: esc(this.f.nome), corpo: form.el, tam: 'm',
+      titulo: reg ? (Perm.editar ? `Editar ${cfg.singular}` : cfg.singular[0].toUpperCase() + cfg.singular.slice(1)) : `Adicionar ${cfg.singular}`, sub: esc(this.f.nome), corpo: form.el, tam: 'm', edita: 'editar',
       esquerda: reg ? [{ texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
         if (!await confirmar(`Excluir este registro de ${cfg.singular}?`, { ok: 'Excluir', perigo: true })) return false;
         await api.del(`/api/${cfg.api}/${reg.id}`);
@@ -615,6 +617,12 @@ const Ficha = {
           ${episAbertos ? `<br>Lembre-se de conferir a devolução dos EPIs (${episAbertos} registro(s)).` : ''}</div></div>`;
     $('#deslig-form', painel).append(form.el);
     const bot = $('#deslig-botoes', painel);
+    if (!Perm.editar) {
+      travarEdicao(form.el); bot.remove();
+      if (!deslig) $('#deslig-topo', painel).innerHTML = `<div class="aviso-caixa info">${ic('olho')}<div><b>${esc(f.nome.split(' ')[0])}</b> está ${f.status === 'afastado' ? 'afastado(a)' : 'em atividade'}. Seu usuário só pode visualizar, por isso não registra desligamentos.</div></div>`;
+      if (!deslig) form.el.remove();
+      return;
+    }
     if (deslig) {
       bot.innerHTML = `<div class="esq"><button class="btn" data-r>${ic('play')}Readmitir / cancelar desligamento</button></div><button class="btn btn-primario" data-s>${ic('check')}Salvar alterações</button>`;
       $('[data-r]', bot).onclick = () => this.reativar();
@@ -658,7 +666,7 @@ const Ficha = {
           return `<div class="tempo-item ${e.aba ? 'clicavel' : ''}" ${e.aba ? `data-aba="${e.aba}"` : ''}>
             <div class="quando">${fmt.data(e.data || e.criado_em)}</div>
             <div class="eixo"><span class="bola" style="background:${cor(c)}">${ic(i)}</span></div>
-            <div class="conteudo"><b>${esc(e.titulo)}</b>${e.descricao ? `<p>${esc(e.descricao)}</p>` : ''}</div></div>`;
+            <div class="conteudo"><b>${esc(e.titulo)}</b>${e.descricao ? `<p>${esc(e.descricao)}</p>` : ''}${e.autor ? `<small class="mudo">por ${esc(e.autor)}</small>` : ''}</div></div>`;
         }).join('')}</div>` : `<div class="vazio">${ic('tempo')}<h4>Nada por aqui</h4></div>`}
       </div>`;
       $$('[data-g]', painel).forEach(b => b.onclick = () => { filtro = this._filtroTempo = b.dataset.g; desenhar(); });
@@ -853,8 +861,8 @@ const Docs = {
       painel.innerHTML = `<div class="cartao">
         <div class="sub-topo"><h3>Documentos</h3><div class="resumo">${docs.length} arquivo(s)</div>
           ${cats.length > 1 ? `<div class="filtro-chips"><button data-c="" class="${!cat ? 'on' : ''}">Todos</button>${cats.map(c => `<button data-c="${esc(c)}" class="${c === cat ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
-          <button class="btn btn-primario" data-up>${ic('upload')}Anexar <kbd>N</kbd></button></div>
-        <div class="dropzone" id="dropzone">${ic('upload')}<div><b>Arraste arquivos aqui</b> ou clique para escolher</div><small>PDF, imagens, Word… até 20 MB cada</small></div>
+          <button class="btn btn-primario" data-up data-perm="editar">${ic('upload')}Anexar <kbd>N</kbd></button></div>
+        <div class="dropzone" id="dropzone" data-perm="editar">${ic('upload')}<div><b>Arraste arquivos aqui</b> ou clique para escolher</div><small>PDF, imagens, Word… até 20 MB cada</small></div>
         <input type="file" id="doc-input" multiple hidden>
         ${lista.length ? `<div class="docs-grade">${lista.map((d, i) => `
           <div class="doc-card" data-i="${docs.indexOf(d)}">${this.icone(d)}<div class="txt"><b title="${esc(d.nome)}">${esc(d.nome || d.nome_original)}</b>
@@ -941,7 +949,7 @@ const Docs = {
     const m = modal({
       titulo: d.nome || d.nome_original || 'Documento',
       sub: [d.categoria, d.nome_original, fmt.bytes(d.tamanho), d.criado_em && `enviado em ${fmt.data(d.criado_em)}`, d.validade && `validade ${fmt.data(d.validade)}`].filter(Boolean).map(esc).join(' · '),
-      corpo: `<div class="visualizador">${vis}</div>`, tam: 'g',
+      corpo: `<div class="visualizador">${vis}</div>`, tam: 'g', edita: 'editar',
       esquerda: ficha ? [
         { texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
           if (!await confirmar(`Excluir o documento “${esc(d.nome)}”?`, { ok: 'Excluir', perigo: true })) return false;
@@ -953,8 +961,8 @@ const Docs = {
         { texto: 'Editar dados', icone: 'editar', fecha: false, acao: () => this.editar(d, ficha, m) },
       ] : [],
       botoes: [
-        { texto: 'Abrir em nova aba', icone: 'link', fecha: false, acao: () => { window.open(url, '_blank'); } },
-        { texto: 'Baixar', classe: 'btn-primario', icone: 'download', fecha: false, acao: () => { location.href = url + '?baixar=1'; } },
+        { texto: 'Abrir em nova aba', icone: 'link', fecha: false, sempre: true, acao: () => { window.open(url, '_blank'); } },
+        { texto: 'Baixar', classe: 'btn-primario', icone: 'download', fecha: false, sempre: true, acao: () => { location.href = url + '?baixar=1'; } },
       ],
     });
   },

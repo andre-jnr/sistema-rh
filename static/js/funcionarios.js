@@ -26,7 +26,7 @@ const Lista = {
         <div><h1>Funcionários</h1><p id="lista-sub"></p></div>
         <div class="acoes">
           <button class="btn" id="btn-csv" title="Exportar a lista filtrada (E)">${ic('planilha')}Exportar</button>
-          <a class="btn btn-primario" href="#/funcionarios/novo">${ic('mais')}Novo <kbd>N</kbd></a>
+          <a class="btn btn-primario" data-perm="editar" href="#/funcionarios/novo">${ic('mais')}Novo <kbd>N</kbd></a>
         </div>
       </div>
       <div class="cartao">
@@ -89,7 +89,7 @@ const Lista = {
     if (!lista.length) {
       tab.innerHTML = `<tbody><tr style="cursor:default"><td><div class="vazio">${ic('busca')}<h4>Nenhum funcionário encontrado</h4>
         <p>${Ref.funcs.length ? 'Ajuste os filtros ou a busca.' : 'Comece cadastrando o primeiro funcionário.'}</p>
-        <a class="btn btn-primario" href="#/funcionarios/novo">${ic('mais')}Novo funcionário</a></div></td></tr></tbody>`;
+        <a class="btn btn-primario" data-perm="editar" href="#/funcionarios/novo">${ic('mais')}Novo funcionário</a></div></td></tr></tbody>`;
     } else {
       tab.innerHTML = `<thead><tr>${th('nome', 'Funcionário')}${th('cargo_nome', 'Cargo')}${th('departamento_nome', 'Departamento')}
         ${mostrarFilial ? th('filial_nome', 'Filial') : ''}${th('data_admissao', 'Admissão')}${th('status', 'Status')}<th></th></tr></thead>
@@ -122,12 +122,12 @@ const Lista = {
     const recarregar = () => this.renderTabela();
     menuPop(ancora, [
       { texto: 'Abrir ficha', icone: 'pessoa', acao: () => this.abrir(x) },
-      '-',
+      ...(Perm.editar ? ['-',
       x.status !== 'desligado' && { texto: 'Transferir de filial', icone: 'transferir', acao: () => Acoes.transferir(x, recarregar) },
       x.status !== 'desligado' && { texto: 'Promoção / reajuste', icone: 'subir', acao: () => Acoes.movimentar(x, recarregar) },
       x.status === 'ativo' && { texto: 'Afastar', icone: 'pausa', acao: () => Acoes.afastar(x, recarregar) },
       x.status === 'afastado' && { texto: 'Registrar retorno', icone: 'play', acao: () => Acoes.retornar(x, recarregar) },
-      x.status !== 'desligado' && { texto: 'Desligar…', icone: 'sair', perigo: true, acao: () => { location.hash = `#/funcionarios/${x.id}/desligamento`; } },
+      x.status !== 'desligado' && { texto: 'Desligar…', icone: 'sair', perigo: true, acao: () => { location.hash = `#/funcionarios/${x.id}/desligamento`; } }] : []),
     ]);
   },
 
@@ -156,7 +156,7 @@ const Lista = {
       { t: 'Matrícula', v: x => x.matricula }, { t: 'Nome', v: x => x.nome }, { t: 'CPF', v: x => x.cpf },
       { t: 'Filial', v: x => x.filial_nome }, { t: 'Departamento', v: x => x.departamento_nome }, { t: 'Cargo', v: x => x.cargo_nome },
       { t: 'Gestor', v: x => x.gestor_nome }, { t: 'Admissão', v: x => fmt.data(x.data_admissao) }, { t: 'Contrato', v: x => x.tipo_contrato },
-      { t: 'Salário', v: x => x.salario != null ? fmt.num(x.salario, 2) : '' }, { t: 'Status', v: x => STATUS_ROT[x.status] },
+      ...(Perm.salarios ? [{ t: 'Salário', v: x => x.salario != null ? fmt.num(x.salario, 2) : '' }] : []), { t: 'Status', v: x => STATUS_ROT[x.status] },
       { t: 'Celular', v: x => x.celular }, { t: 'E-mail', v: x => x.email },
     ], this.linhas);
     toast(`${this.linhas.length} funcionário(s) exportados`);
@@ -220,11 +220,11 @@ const Acoes = {
         dicaFn: v => v.cargo_id != f.cargo_id ? { txt: `Antes: ${cargoAtual?.nome || 'sem cargo'}`, tipo: '' } : 'Cargo atual',
         aoMudar: (v, fm) => {
           const c = Ref.cargo(v);
-          if (c?.salario_min && (fm.ctl.salario.get() || 0) < c.salario_min) fm.ctl.salario.set(c.salario_min);
+          if (fm.ctl.salario && c?.salario_min && (fm.ctl.salario.get() || 0) < c.salario_min) fm.ctl.salario.set(c.salario_min);
           renderDep(fm);
         } },
       { n: 'data', l: 'Vigência', t: 'data', req: true, padrao: Ref.hoje },
-      { n: 'salario', l: 'Novo salário (R$)', t: 'moeda', w: 6, padrao: f.salario,
+      Perm.salarios && { n: 'salario', l: 'Novo salário (R$)', t: 'moeda', w: 6, padrao: f.salario,
         dicaFn: v => {
           const antes = Number(f.salario || 0), novo = Number(v.salario || 0), c = Ref.cargo(v.cargo_id);
           const partes = [];
@@ -237,7 +237,7 @@ const Acoes = {
         } },
       { n: 'dep', t: 'html', w: 6 },
       { n: 'motivo', l: 'Motivo / observação', t: 'area', w: 12, ph: 'Ex.: dissídio 2026, avaliação de desempenho, nova função…' },
-    ]);
+    ].filter(Boolean));
     const renderDep = fm => {
       const c = Ref.cargo(fm.ctl.cargo_id.get());
       const el = fm.ctl.dep.el;
@@ -248,13 +248,13 @@ const Acoes = {
       } else el.innerHTML = '';
     };
     modal({
-      titulo: 'Promoção / reajuste salarial', sub: `${esc(f.nome)} · ${esc(cargoAtual?.nome || 'sem cargo')} · ${fmt.moeda(f.salario)}`, corpo: form.el, tam: 'm',
+      titulo: 'Promoção / reajuste salarial', sub: `${esc(f.nome)} · ${esc(cargoAtual?.nome || 'sem cargo')}${Perm.salarios ? ` · ${fmt.moeda(f.salario)}` : ''}`, corpo: form.el, tam: 'm',
       botoes: [{ texto: 'Cancelar', classe: 'btn-fantasma' }, {
         texto: 'Registrar', classe: 'btn-primario', icone: 'subir', primario: true, kbd: 'Ctrl Enter',
         acao: async () => {
           if (form.validar().length) return false;
           const d = form.get();
-          if (String(d.cargo_id) === String(f.cargo_id || '') && Number(d.salario || 0) === Number(f.salario || 0)) { toast('Altere o cargo ou o salário.', 'erro'); return false; }
+          if (String(d.cargo_id) === String(f.cargo_id || '') && Number(d.salario || 0) === Number(f.salario || 0)) { toast(Perm.salarios ? 'Altere o cargo ou o salário.' : 'Escolha o novo cargo.', 'erro'); return false; }
           const c = Ref.cargo(d.cargo_id);
           if (mudarDep && c?.departamento_id && c.departamento_id != f.departamento_id) d.departamento_id = c.departamento_id;
           await api.post(`/api/funcionarios/${f.id}/movimentar`, d);

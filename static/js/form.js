@@ -116,7 +116,7 @@ function montarForm(campos, valores = {}, opcoes = {}) {
         if (c.ph) inp.placeholder = c.ph;
         if (c.ro) inp.readOnly = true;
         Object.assign(inp, c.attrs || {});
-        const tipos = { email: 'email', data: 'date', numero: 'number' };
+        const tipos = { email: 'email', data: 'date', numero: 'number', senha: 'password' };
         inp.type = tipos[c.t] || 'text';
         if (c.t === 'numero') inp.step = c.passo || 'any';
         if (['cpf', 'cnpj', 'cep', 'tel', 'cbo', 'pis', 'moeda'].includes(c.t)) inp.inputMode = 'numeric';

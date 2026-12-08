@@ -123,6 +123,7 @@ async function api(url, opts = {}) {
   let r;
   try { r = await fetch(url, o); } catch { throw new Error('Sem conexão com o servidor.'); }
   let dados = null; try { dados = await r.json(); } catch { /* sem corpo */ }
+  if (r.status === 401 && !url.startsWith('/api/auth/')) { Login?.expirou?.(); throw new Error(dados?.erro || 'Sessão expirada.'); }
   if (!r.ok) throw new Error(dados?.erro || `Erro ${r.status}`);
   return dados;
 }
@@ -135,7 +136,7 @@ api.del = u => api(u, { method: 'DELETE' });
 function toast(msg, tipo = 'ok', { acao, aoAcao, ms = 3200 } = {}) {
   const el = document.createElement('div');
   el.className = `toast ${tipo}`;
-  el.innerHTML = `${ic(tipo === 'erro' ? 'alerta' : 'check')}<span>${esc(msg)}</span>${acao ? `<button>${esc(acao)}</button>` : ''}`;
+  el.innerHTML = `${ic(tipo === 'erro' ? 'alerta' : tipo === 'aviso' ? 'info' : 'check')}<span>${esc(msg)}</span>${acao ? `<button>${esc(acao)}</button>` : ''}`;
   $('#toasts').append(el);
   const sair = () => { el.classList.add('saindo'); setTimeout(() => el.remove(), 180); };
   if (acao) el.querySelector('button').onclick = () => { aoAcao?.(); sair(); };
@@ -145,7 +146,23 @@ const falha = e => toast(e?.message || String(e), 'erro');
 
 /* ---------------------------------------------------------------- modal */
 const pilhaModais = [];
-function modal({ titulo, sub, corpo = '', tam = '', botoes = [], esquerda = [], aoFechar, classe = '', semCab = false }) {
+/* Trava todos os campos de um trecho da tela (usado no modo somente visualização). */
+function travarEdicao(el) {
+  $$('input, textarea', el).forEach(i => { if (i.type === 'file') i.closest('.fld, div').style.display = 'none'; else { i.readOnly = true; if (i.type === 'date' || i.type === 'color' || i.type === 'range' || i.type === 'checkbox') i.disabled = true; } });
+  $$('button:not([data-ver])', el).forEach(b => { b.disabled = true; });
+  $$('.combo', el).forEach(c => c.combo?.setDesabilitado(true));
+  el.classList.add('travado');
+}
+
+/* edita: 'editar' | 'filiais' — sem a permissão, o modal abre só para consulta. */
+function modal({ titulo, sub, corpo = '', tam = '', botoes = [], esquerda = [], aoFechar, classe = '', semCab = false, edita = null }) {
+  const leitura = edita && !Perm.tem(edita);
+  if (leitura) {
+    botoes = [...botoes.filter(b => b?.sempre), { texto: 'Fechar', classe: 'btn-fantasma' }];
+    esquerda = esquerda.filter(b => b?.sempre);
+    sub = `${sub ? sub + ' · ' : ''}<span class="chip">${ic('olho')}Somente visualização</span>`;
+  }
+  botoes = botoes.filter(Boolean); esquerda = esquerda.filter(Boolean);
   const fundo = document.createElement('div');
   fundo.className = 'modal-fundo';
   fundo.innerHTML = `
@@ -189,6 +206,7 @@ function modal({ titulo, sub, corpo = '', tam = '', botoes = [], esquerda = [], 
   document.body.append(fundo);
   pilhaModais.push(m);
   hidratarIcones(fundo);
+  if (leitura && !semCab) travarEdicao(corpoEl);
   setTimeout(() => {
     const alvo = $('[autofocus]', fundo) || $('input:not([type=hidden]):not([readonly]), textarea, .combo-campo', corpoEl);
     alvo?.focus();

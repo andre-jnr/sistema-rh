@@ -24,6 +24,8 @@ Se a porta já estiver em uso, o sistema não sobe e sai com código 3.
 
 Na primeira execução o banco é criado com as 5 filiais (Parque Dez, Ponta Negra, Morada do Sol, Monte das Oliveiras e CD) e **dados fictícios** para testar: departamentos, cargos e 36 funcionários. Para começar só com as filiais, crie o `.env` com `DADOS_EXEMPLO=0` **antes** da primeira execução (ou apague a pasta `dados/` e rode de novo).
 
+**Primeiro acesso:** enquanto não existe nenhum usuário, o sistema abre a tela *Configurar o sistema*, onde você cria o primeiro **administrador**. Depois disso, só entra quem tiver login.
+
 ## Onde ficam os dados
 
 | Pasta | Conteúdo |
@@ -32,8 +34,31 @@ Na primeira execução o banco é criado com as 5 filiais (Parque Dez, Ponta Neg
 | `dados/anexos/` | Documentos anexados (PDF, imagens…) |
 | `dados/fotos/` | Fotos de perfil dos funcionários |
 | `dados/backups/` | Cópia diária do banco, feita ao iniciar (mantém 30 dias) |
+| `dados/segredo.key` | Chave que assina as sessões de login (gerada sozinha). Se apagar, todos precisam entrar de novo |
 
 Para levar o sistema para outro computador com o que já foi cadastrado, copie a pasta `dados/` junto.
+
+## Login e permissões
+
+Cada pessoa entra com **login e senha** (as senhas ficam guardadas só como hash). Usuários são criados **dentro do sistema** por um administrador, no menu *Administração → Usuários*.
+
+| Permissão | O que libera |
+| --- | --- |
+| **Administrador** | Tudo, inclusive criar usuários, redefinir senhas e dar permissões |
+| **Cadastros**: só visualizar / visualizar e editar | Funcionários, atestados, documentos, departamentos, cargos, transferências, promoções, afastamentos e desligamentos. Quem só visualiza abre tudo, mas os formulários aparecem travados e sem botões de salvar |
+| **Salários**: vê / não vê | Salários, faixas salariais dos cargos, folha nominal do painel e valores de reajuste na linha do tempo. Sem ela, os valores nem saem do servidor |
+| **Filiais**: cria e altera / não | Criar, editar, desativar e excluir filiais |
+
+As permissões são conferidas **no servidor**: esconder o botão é só conforto, a gravação também é barrada.
+
+- O administrador cria o usuário com uma **senha provisória** (o sistema sugere uma). Por padrão, a pessoa é obrigada a trocá-la no primeiro acesso. A tela mostra os dados de acesso prontos para copiar.
+- *Redefinir senha* gera uma nova senha provisória e desconecta a pessoa onde ela estiver.
+- Ao tirar uma permissão ou desativar alguém, a pessoa é desconectada na hora. Para bloquear o acesso, prefira **desativar**: excluir também funciona, mas o nome dela continua no histórico.
+- O sistema não deixa ficar sem administrador ativo, nem um administrador remover o próprio acesso.
+- "Manter conectado" mantém a sessão por 30 dias. Sem marcar, ela acaba ao fechar o navegador. Se a sessão expirar no meio do trabalho, o login reaparece por cima e, ao entrar de novo, o que estava na tela continua lá.
+- Depois de 5 senhas erradas seguidas, aquele login fica bloqueado por 10 minutos naquele computador.
+- Cada usuário troca a própria senha no menu do seu nome, no canto inferior esquerdo. A linha do tempo mostra quem registrou cada movimentação.
+- **Esqueceu a senha do único administrador?** Apague a tabela de usuários (`DELETE FROM usuarios` no `dados/rh.db`) e o sistema volta para a tela de primeiro acesso. Os cadastros não são afetados.
 
 ## O que o sistema faz
 
@@ -79,5 +104,4 @@ Nas listas suspensas basta começar a digitar para buscar, mesmo com a lista fec
 
 ## Ainda não tem
 
-- Login e permissões por usuário (qualquer pessoa com acesso à rede abre o sistema)
 - Férias, ponto e folha de pagamento

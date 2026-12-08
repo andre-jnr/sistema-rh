@@ -34,12 +34,12 @@ const Painel = {
         <div><h1>Painel</h1><p>${esc(nomeFilial)} · ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
         <div class="acoes"><a class="btn" href="#/funcionarios">${ic('pessoas')}Ver funcionários</a></div>
       </div>
-      <div class="kpis">
+      <div class="kpis" ${k.folha == null ? 'style="grid-template-columns:repeat(4,1fr)"' : ''}>
         ${this.kpi('Ativos', k.ativos, 'pessoa', 'var(--verde)', 'ativos', 'em atividade')}
         ${this.kpi('Afastados', k.afastados, 'pausa', 'var(--ambar)', 'afastados', 'licenças e INSS')}
         ${this.kpi('Desligados no ano', k.desligados_ano, 'sair', 'var(--texto-3)', 'desligados', String(new Date().getFullYear()))}
         ${this.kpi('Admissões no mês', k.admissoes_mes, 'mais', 'var(--acento)', null, mes)}
-        <div class="cartao kpi"><div class="rot">${ic('dinheiro')}Folha nominal</div><div class="val m">${fmt.moeda(k.folha)}</div><div class="sub">salários de ativos + afastados</div></div>
+        ${k.folha == null ? '' : `<div class="cartao kpi"><div class="rot">${ic('dinheiro')}Folha nominal</div><div class="val m">${fmt.moeda(k.folha)}</div><div class="sub">salários de ativos + afastados</div></div>`}
       </div>
       <div class="painel-grade">
         <div class="cartao larga">

@@ -44,7 +44,7 @@ const Estrutura = {
             <span style="margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ic('pessoa')}${resp}</span></div>
         </div>`;
       }).join('') : `<div class="cartao vazio" style="grid-column:1/-1">${ic('dep')}<h4>Nenhum departamento ${filtro.busca ? 'encontrado' : 'aqui'}</h4>
-          <button class="btn btn-primario" data-novo>${ic('mais')}Novo departamento</button></div>`;
+          <button class="btn btn-primario" data-novo data-perm="editar">${ic('mais')}Novo departamento</button></div>`;
       $$('.dep-card', v).forEach(c => c.onclick = e => {
         const ver = e.target.closest('[data-ver]');
         if (ver) Lista.abrirCom({ dep: Number(ver.dataset.ver) }); else this.abrirDep(Ref.dep(c.dataset.id));
@@ -57,7 +57,7 @@ const Estrutura = {
         <div class="acoes">
           <div class="busca-campo" style="min-width:240px">${ic('busca')}<input class="input" data-busca placeholder="Buscar departamento"></div>
           <div class="seg" id="dep-seg"></div>
-          <button class="btn btn-primario" id="dep-novo">${ic('mais')}Novo <kbd>N</kbd></button>
+          <button class="btn btn-primario" id="dep-novo" data-perm="editar">${ic('mais')}Novo <kbd>N</kbd></button>
         </div></div>
       <div class="cards-grade" id="dep-grade"></div>`;
     $('[data-busca]', v).oninput = e => { filtro.busca = e.target.value; desenhar(); };
@@ -110,7 +110,7 @@ const Estrutura = {
     else if (nomeInicial) form.ctl.nome.c.aoMudar(nomeInicial, form);
 
     modal({
-      titulo: d ? 'Editar departamento' : 'Novo departamento',
+      titulo: d ? (Perm.editar ? 'Editar departamento' : d.nome) : 'Novo departamento', edita: 'editar',
       sub: 'Departamentos são compartilhados: aparecem para todas as filiais.', corpo: form.el, tam: 'm',
       esquerda: d ? [
         { texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
@@ -145,7 +145,7 @@ const Estrutura = {
     const filtro = { busca: '', dep: null, status: 'ativo' };
     v.innerHTML = `
       <div class="cabecalho"><div><h1>Cargos</h1><p id="cargo-sub"></p></div>
-        <div class="acoes"><button class="btn" id="cargo-csv">${ic('planilha')}Exportar</button><button class="btn btn-primario" id="cargo-novo">${ic('mais')}Novo cargo <kbd>N</kbd></button></div></div>
+        <div class="acoes"><button class="btn" id="cargo-csv">${ic('planilha')}Exportar</button><button class="btn btn-primario" id="cargo-novo" data-perm="editar">${ic('mais')}Novo cargo <kbd>N</kbd></button></div></div>
       <div class="cartao">
         <div class="filtros">
           <div class="busca-campo">${ic('busca')}<input class="input" data-busca placeholder="Nome, código ou CBO"><kbd>/</kbd></div>
@@ -162,7 +162,7 @@ const Estrutura = {
       $('#cargo-seg', v).innerHTML = [['ativo', 'Ativos'], ['desativado', 'Desativados'], ['', 'Todos']].map(([s, r]) => `<button data-s="${s}" class="${filtro.status === s ? 'on' : ''}">${r}</button>`).join('');
       $$('#cargo-seg button', v).forEach(b => b.onclick = () => { filtro.status = b.dataset.s; desenhar(); });
       const maxSal = Math.max(1, ...Ref.cargos.map(c => c.salario_max || c.salario_min || 0));
-      $('#cargo-tab', v).innerHTML = lista.length ? `<thead><tr><th>Código</th><th>Cargo</th><th>CBO</th><th>Departamento</th><th>Faixa salarial</th><th>Carga</th><th>Pessoas</th><th>Status</th></tr></thead>
+      $('#cargo-tab', v).innerHTML = lista.length ? `<thead><tr><th>Código</th><th>Cargo</th><th>CBO</th><th>Departamento</th>${Perm.salarios ? '<th>Faixa salarial</th>' : ''}<th>Carga</th><th>Pessoas</th><th>Status</th></tr></thead>
         <tbody>${lista.map((c, i) => {
           const n = pessoasEm('cargo_id', c.id);
           const ini = (c.salario_min || 0) / maxSal * 100, fim = (c.salario_max || c.salario_min || 0) / maxSal * 100;
@@ -171,12 +171,12 @@ const Estrutura = {
             <td><b>${esc(c.nome)}</b>${c.nivel ? `<br><small class="mudo">${esc(c.nivel)}</small>` : ''}</td>
             <td class="num">${esc(c.cbo || '—')}</td>
             <td>${c.departamento_nome ? `<span class="tag-dep"><span class="dot" style="background:${c.departamento_cor}"></span>${esc(c.departamento_nome)}</span>` : '<span class="mudo">—</span>'}</td>
-            <td><div class="faixa-sal"><span class="num pequeno">${faixaTxt(c) || '—'}</span>${faixaTxt(c) ? `<div class="barra"><i style="margin-left:${ini}%;width:${Math.max(2, fim - ini)}%"></i></div>` : ''}</div></td>
+            ${Perm.salarios ? `<td><div class="faixa-sal"><span class="num pequeno">${faixaTxt(c) || '—'}</span>${faixaTxt(c) ? `<div class="barra"><i style="margin-left:${ini}%;width:${Math.max(2, fim - ini)}%"></i></div>` : ''}</div></td>` : ''}
             <td class="nowrap">${c.carga_horaria ? fmt.num(c.carga_horaria) + 'h/sem' : '—'}</td>
             <td><a href="#" data-ver="${c.id}">${n}</a></td>
             <td>${chipStatus(c.status)}</td></tr>`;
         }).join('')}</tbody>`
-        : `<tbody><tr><td><div class="vazio">${ic('cargo')}<h4>Nenhum cargo encontrado</h4><button class="btn btn-primario" data-novo>${ic('mais')}Novo cargo</button></div></td></tr></tbody>`;
+        : `<tbody><tr><td><div class="vazio">${ic('cargo')}<h4>Nenhum cargo encontrado</h4><button class="btn btn-primario" data-novo data-perm="editar">${ic('mais')}Novo cargo</button></div></td></tr></tbody>`;
       $$('#cargo-tab tbody tr[data-i]', v).forEach(tr => tr.onclick = e => {
         const ver = e.target.closest('[data-ver]');
         if (ver) { e.preventDefault(); Lista.abrirCom({ cargo: Number(ver.dataset.ver) }); } else this.abrirCargo(lista[tr.dataset.i]);
@@ -188,8 +188,8 @@ const Estrutura = {
     $('#cargo-novo', v).onclick = () => this.abrirCargo();
     $('#cargo-csv', v).onclick = () => baixarCSV(`cargos-${Ref.hoje}.csv`, [
       { t: 'Código', v: c => c.codigo }, { t: 'Cargo', v: c => c.nome }, { t: 'CBO', v: c => c.cbo }, { t: 'Departamento', v: c => c.departamento_nome },
-      { t: 'Nível', v: c => c.nivel }, { t: 'Salário mínimo', v: c => c.salario_min != null ? fmt.num(c.salario_min, 2) : '' },
-      { t: 'Salário máximo', v: c => c.salario_max != null ? fmt.num(c.salario_max, 2) : '' }, { t: 'Carga horária', v: c => c.carga_horaria },
+      { t: 'Nível', v: c => c.nivel }, ...(Perm.salarios ? [{ t: 'Salário mínimo', v: c => c.salario_min != null ? fmt.num(c.salario_min, 2) : '' },
+      { t: 'Salário máximo', v: c => c.salario_max != null ? fmt.num(c.salario_max, 2) : '' }] : []), { t: 'Carga horária', v: c => c.carga_horaria },
       { t: 'Status', v: c => STATUS_ROT[c.status] }, { t: 'Requisitos', v: c => c.requisitos }, { t: 'Responsabilidades', v: c => c.responsabilidades },
     ], lista);
     App.vista = { nome: 'cargos', recarregar: desenhar, aoMudarFilial: desenhar, novo: () => this.abrirCargo() };
@@ -212,8 +212,8 @@ const Estrutura = {
           fm.ctl.codigo.set(`${dep.sigla.toUpperCase()}-${String(n).padStart(2, '0')}`);
         } },
       { n: 'nivel', l: 'Nível', t: 'combo', w: 4, livre: true, opcoes: ['Estágio', 'Aprendiz', 'Operacional', 'Júnior', 'Pleno', 'Sênior', 'Especialista', 'Supervisão', 'Coordenação', 'Gerência', 'Diretoria'] },
-      { n: 'salario_min', l: 'Salário mínimo (R$)', t: 'moeda', w: 4 },
-      { n: 'salario_max', l: 'Salário máximo (R$)', t: 'moeda', w: 4,
+      Perm.salarios && { n: 'salario_min', l: 'Salário mínimo (R$)', t: 'moeda', w: 4 },
+      Perm.salarios && { n: 'salario_max', l: 'Salário máximo (R$)', t: 'moeda', w: 4,
         validar: (v, vals) => v && vals.salario_min && v < vals.salario_min ? 'Menor que o salário mínimo' : null,
         dicaFn: vals => {
           if (!ocupantes.length) return '';
@@ -226,11 +226,11 @@ const Estrutura = {
       { n: 'descricao', l: 'Descrição', t: 'area', w: 12, linhas: 2, ph: 'Resumo da função' },
       { n: 'requisitos', l: 'Requisitos', t: 'area', w: 6, ph: 'Escolaridade, cursos, experiência…' },
       { n: 'responsabilidades', l: 'Responsabilidades', t: 'area', w: 6, ph: 'Principais atividades e entregas' },
-    ], c || {});
+    ].filter(Boolean), c || {});
     if (c) avisoParecidos(form.ctl.aviso.el, c.nome, Ref.cargos, c.id, 'um cargo');
     else if (nomeInicial) avisoParecidos(form.ctl.aviso.el, nomeInicial, Ref.cargos, null, 'um cargo');
     modal({
-      titulo: c ? 'Editar cargo' : 'Novo cargo', sub: 'Cargos são compartilhados: aparecem para todas as filiais.', corpo: form.el, tam: 'g',
+      titulo: c ? (Perm.editar ? 'Editar cargo' : c.nome) : 'Novo cargo', sub: 'Cargos são compartilhados: aparecem para todas as filiais.', corpo: form.el, tam: 'g', edita: 'editar',
       esquerda: c ? [
         { texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
           if (!await confirmar(`Excluir o cargo <b>${esc(c.nome)}</b>?`, { ok: 'Excluir', perigo: true })) return false;
@@ -263,7 +263,7 @@ const Estrutura = {
     const desenhar = () => {
       v.innerHTML = `
         <div class="cabecalho"><div><h1>Filiais</h1><p>${Ref.filiais.filter(f => f.ativa).length} ativa(s) · clique para editar</p></div>
-          <div class="acoes"><button class="btn btn-primario" id="fil-novo">${ic('mais')}Nova filial <kbd>N</kbd></button></div></div>
+          <div class="acoes"><button class="btn btn-primario" id="fil-novo" data-perm="filiais">${ic('mais')}Nova filial <kbd>N</kbd></button></div></div>
         <div class="cards-grade">${Ref.filiais.map(f => {
           const fs = Ref.funcs.filter(x => x.filial_id === f.id);
           const at = fs.filter(x => x.status === 'ativo').length, af = fs.filter(x => x.status === 'afastado').length;
@@ -297,7 +297,7 @@ const Estrutura = {
       { n: 'ativa', l: 'Situação', t: 'seg', w: 12, padrao: '1', opcoes: [{ valor: '1', rotulo: 'Ativa' }, { valor: '0', rotulo: 'Inativa' }] },
     ], f ? { ...f, ativa: String(f.ativa) } : { cidade: 'Manaus', uf: 'AM' });
     modal({
-      titulo: f ? 'Editar filial' : 'Nova filial', corpo: form.el,
+      titulo: f ? (Perm.filiais ? 'Editar filial' : f.nome) : 'Nova filial', corpo: form.el, edita: 'filiais',
       esquerda: f ? [{ texto: 'Excluir', classe: 'btn-perigo btn-fantasma', icone: 'lixo', acao: async () => {
         if (!await confirmar(`Excluir a filial <b>${esc(f.nome)}</b>?`, { ok: 'Excluir', perigo: true })) return false;
         await api.del(`/api/filiais/${f.id}`);
