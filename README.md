@@ -1,0 +1,76 @@
+# Sistema de RH
+
+Sistema interno de Recursos Humanos para controlar as pessoas de todas as filiais: cadastro completo do funcionário, transferências entre filiais, promoções e reajustes, afastamentos, desligamentos, documentos, advertências, atestados, EPI e desenvolvimento, tudo registrado numa linha do tempo.
+
+- **Porta:** 3016 (configurável por `PORT` no `.env`)
+- **Stack:** Python 3 + Flask, servido pelo Waitress; banco SQLite local (`dados/rh.db`); interface em HTML/CSS/JS puro, sem dependências externas
+- **Acesso:** `http://SERVIDOR:3016`
+
+## Como iniciar
+
+```bat
+iniciar.bat
+```
+
+ou manualmente:
+
+```bash
+pip install -r requirements.txt
+python app.py             # só este computador (http://localhost:3016)
+python app.py --producao  # Waitress, aceita acesso da rede
+```
+
+Se a porta já estiver em uso, o sistema não sobe e sai com código 3.
+
+Na primeira execução o banco é criado com as 5 filiais (Parque Dez, Ponta Negra, Morada do Sol, Monte das Oliveiras e CD) e **dados fictícios** para testar: departamentos, cargos e 36 funcionários. Para começar só com as filiais, crie o `.env` com `DADOS_EXEMPLO=0` **antes** da primeira execução (ou apague a pasta `dados/` e rode de novo).
+
+## Onde ficam os dados
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `dados/rh.db` | Banco de dados |
+| `dados/anexos/` | Documentos anexados (PDF, imagens…) |
+| `dados/backups/` | Cópia diária do banco, feita ao iniciar (mantém 30 dias) |
+
+Para levar o sistema para outro computador com o que já foi cadastrado, copie a pasta `dados/` junto.
+
+## O que o sistema faz
+
+**Filtro de filial global** (topo da tela, atalho `F`): painel, lista de funcionários, departamentos e cargos passam a mostrar só a filial escolhida. A escolha fica lembrada.
+
+**Funcionários**: lista com busca (nome, matrícula, CPF, cargo), filtros por departamento, cargo e situação (ativos, afastados, desligados), ordenação por coluna e exportação CSV.
+
+**Ficha do funcionário**, com 13 abas:
+
+- **Pessoais, Trabalhistas, Endereço, Contatos, Bancários**: um único formulário com um único "Salvar" (`Ctrl+S`); a barra de salvar só aparece quando há alteração. A matrícula é gerada automaticamente. O CPF é validado e não pode repetir. O CEP preenche rua, bairro, cidade e estado (consulta ao ViaCEP, precisa de internet). Escolher o cargo sugere departamento, salário e jornada. Escolher o departamento sugere o gestor (o responsável dele na filial).
+- **Filial, cargo, salário e situação** mudam só pelas ações *Transferir*, *Promoção / reajuste* e *Afastar / Retorno*, para que tudo fique na linha do tempo, com data e motivo.
+- **Documentos**: arraste arquivos, a categoria é adivinhada pelo nome, e dá para visualizar PDF e imagem sem baixar. Aceita validade (avisa no painel quando vence).
+- **Dependentes, Advertências, Atestados, EPI, Desenvolvimento**: registros com anexo opcional. Avisos automáticos: reincidência de advertências, atestados acima de 15 dias (INSS), trocas de EPI vencidas.
+- **Desligamento**: tipo, aviso prévio (calcula o proporcional da Lei 12.506), motivo, se recomenda a recontratação, entrevista de saída. Dá para corrigir depois, cancelar ou registrar uma readmissão.
+- **Linha do tempo**: admissão, transferências, promoções, afastamentos, advertências, atestados e o restante, filtráveis por tipo.
+
+**Departamentos e cargos** valem para todas as filiais. Ao digitar o nome, o sistema avisa se já existe um igual ou parecido (ignora acentos, plural e erros de digitação). O departamento pode ter **um responsável para todas as filiais** ou **um por filial**.
+
+**Painel**: ativos, afastados, desligados no ano, admissões do mês, folha nominal, pessoas por departamento e por filial, aniversariantes, afastados e últimas movimentações, além de alertas de fim de experiência, retornos, EPIs e documentos vencendo.
+
+## Atalhos
+
+| Atalho | Ação |
+| --- | --- |
+| `Ctrl K` | Buscar qualquer coisa: funcionário (nome, matrícula, CPF), cargo, departamento, ação |
+| `N` | Novo (funcionário, cargo, departamento ou registro da aba aberta) |
+| `/` | Focar a busca da página |
+| `F` | Trocar a filial |
+| `G` + `P/F/D/C/L` | Ir para Painel, Funcionários, Departamentos, Cargos, Filiais |
+| `Ctrl S` | Salvar |
+| `Alt 1…0`, `[` `]` | Trocar de aba na ficha |
+| `T`, `P`, `A` | Na ficha: transferir, promover, afastar/retornar |
+| `↑` `↓` `Enter`, `1–4` | Na lista: navegar, abrir, filtrar a situação |
+| `?` | Mostrar todos os atalhos |
+
+Nas listas suspensas basta começar a digitar para buscar, mesmo com a lista fechada.
+
+## Ainda não tem
+
+- Login e permissões por usuário (qualquer pessoa com acesso à rede abre o sistema)
+- Férias, ponto e folha de pagamento

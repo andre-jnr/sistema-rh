@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema de RH</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><circle cx='16' cy='12' r='5' fill='white'/><path d='M7 26c1.5-5 5-7 9-7s7.5 2 9 7' fill='white'/></svg>">
+<link rel="stylesheet" href="/static/css/app.css">
+<script>document.documentElement.dataset.tema = localStorage.getItem('rh.tema') || 'claro';</script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="marca">
+      <div class="marca-logo">
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="currentColor"/><circle cx="16" cy="12" r="5" fill="#fff"/><path d="M7 26c1.5-5 5-7 9-7s7.5 2 9 7" fill="#fff"/></svg>
+      </div>
+      <div><strong>Pessoas</strong><small>Sistema de RH</small></div>
+    </div>
+    <nav class="menu">
+      <a href="#/painel" data-rota="painel"><i data-i="painel"></i><span>Painel</span><kbd>G P</kbd></a>
+      <a href="#/funcionarios" data-rota="funcionarios"><i data-i="pessoas"></i><span>Funcionários</span><kbd>G F</kbd></a>
+      <div class="menu-titulo">Estrutura</div>
+      <a href="#/departamentos" data-rota="departamentos"><i data-i="dep"></i><span>Departamentos</span><kbd>G D</kbd></a>
+      <a href="#/cargos" data-rota="cargos"><i data-i="cargo"></i><span>Cargos</span><kbd>G C</kbd></a>
+      <a href="#/filiais" data-rota="filiais"><i data-i="filial"></i><span>Filiais</span><kbd>G L</kbd></a>
+    </nav>
+    <div class="sidebar-rodape">
+      <button class="btn-link" id="btn-atalhos"><i data-i="teclado"></i><span>Atalhos do teclado</span><kbd>?</kbd></button>
+      <button class="btn-link" id="btn-tema"><i data-i="lua"></i><span>Tema escuro</span></button>
+    </div>
+  </aside>
+
+  <div class="principal">
+    <header class="topo">
+      <div class="topo-filial">
+        <span class="topo-rotulo">Filial</span>
+        <div id="filtro-filial"></div>
+      </div>
+      <button class="busca-global" id="btn-busca">
+        <i data-i="busca"></i><span>Buscar funcionário, cargo, ação…</span><kbd>Ctrl K</kbd>
+      </button>
+      <div class="topo-acoes">
+        <button class="btn btn-primario" id="btn-novo-func"><i data-i="mais"></i>Novo funcionário <kbd>N</kbd></button>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<script src="/static/js/util.js"></script>
+<script src="/static/js/combo.js"></script>
+<script src="/static/js/form.js"></script>
+<script src="/static/js/app.js"></script>
+<script src="/static/js/painel.js"></script>
+<script src="/static/js/funcionarios.js"></script>
+<script src="/static/js/funcionario.js"></script>
+<script src="/static/js/estrutura.js"></script>
+<script>App.iniciar();</script>
+</body>
+</html>
